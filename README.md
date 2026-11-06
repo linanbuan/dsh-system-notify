@@ -283,6 +283,12 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
 
 那组真 cordis 测试在裸仓库里会跳过（解析不到 `@deepseek-ai/cordis`）。想强制运行，把 `DSH_CORDIS_PATH` 指到一个能解析依赖的 cordis 目录即可。
 
+除了单测，这几条是**真的跑过**的：
+
+- 真 cordis 上下文 + windows 发送端：触发一次授权事件，Windows 通知中心里出现 `tag=approval`、`scenario=urgent`、正文为渲染结果的条目（`--history` 可查）；
+- 冷构建：删掉 `native/bin` 后由插件自己 `autoBuild`（走 `native/build.ps1`）→ 找到 exe → 真实发出通知，全程约 4 秒（NuGet 缓存已热）；
+- 突发压力：一轮里 20 次工具调用（含 6 次 `computer_use`）+ 5 次并发授权请求，最终只弹 2 条（冷却与节流按预期生效）。
+
 ## 结构
 
     index.js                 插件入口：订阅事件、串行发送、诊断路由
