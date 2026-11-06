@@ -117,3 +117,19 @@
 - 单次发送约 0.5 s（\`Register()\` + 跨进程 RPC），要 100 ms 级需长驻进程，未实现；
 - 只验证 x64；framework-dependent，需要 .NET 10 运行时；
 - 横幅截图未取得：测试时段前台是全屏应用，系统把横幅压掉、只投递到通知中心（三条证据确认通知已被平台接收，文档第 9 节如实记录，未粉饰）。
+
+## 第 4 轮 · 装进本机 profile
+
+用户确认后，把插件注册到本机 desktop profile：
+
+- \`dependencies\` 增加 \`"@local/dsh-system-notify": "link:<本仓库>"\`（与该 profile 里其他 \`@local/*\` 同一形式）；
+- \`dsh.profile.bundles\` 末尾追加 \`@local/dsh-system-notify\`（排在最后加载，只注入可选的 \`connection\`，不抢别人的服务）；
+- 在 profile 的 \`node_modules/@local/\` 下建立指向本仓库的目录联接（Junction），与其余五个 \`@local/*\` 一致，不必联网重装依赖；
+- 改动前把 profile 的 \`package.json\` 与 \`pnpm-lock.yaml\` 备份到仓库外的临时备份目录。
+
+验证（在 profile 目录里跑 Node，按 DSH 的模块解析走）：
+
+- \`createRequire(...).resolve('@local/dsh-system-notify/package.json')\` 解析到本仓库真实路径，说明目录联接生效、\`ROOT\` 也落在真实路径上（原生助手路径因此正确）；
+- 动态 \`import('@local/dsh-system-notify')\` 成功，导出 \`apply\` / \`name\`，顶层不依赖 \`@deepseek-ai/cordis\`（peer 依赖由宿主运行时提供），所以加载期不会因为解析不到 cordis 而失败。
+
+注意：手写的依赖项没有进 \`pnpm-lock.yaml\`。这不影响启动（bundle 列表与目录联接已经把包接上），但若之后在 profile 里跑带 \`--frozen-lockfile\` 的安装，需要先跑一次普通 \`pnpm install\` 让锁文件对齐。
