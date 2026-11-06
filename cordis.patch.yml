@@ -1,0 +1,20 @@
+# 系统弹窗 (System notification) bundle patch。
+#
+# 一条 insert：宿主半边挂在这里。它自己没有客户端半边——通知的检测、规则判定与
+# 发送全在宿主进程里完成，UI 只负责别的事情。
+#
+# 这一行的 id 就是 profile 自己的 cordis.patch.yml 用来停用或调参的目标：
+#
+#   - id: system-notify
+#     disabled: true
+#
+#   - id: system-notify
+#     config:
+#       throttle:
+#         maxPerMinute: 6
+#
+# 完整配置项见 README「配置」一节。
+
+- insert:
+    - id: system-notify
+      name: '@local/dsh-system-notify'

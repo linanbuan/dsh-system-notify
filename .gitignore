@@ -5,3 +5,6 @@ node_modules/
 **/obj/
 *.user
 *.log
+
+# CodeGraph 索引目录（工具自动生成）
+.codegraph/
