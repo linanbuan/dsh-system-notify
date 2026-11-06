@@ -133,3 +133,11 @@
 - 动态 \`import('@local/dsh-system-notify')\` 成功，导出 \`apply\` / \`name\`，顶层不依赖 \`@deepseek-ai/cordis\`（peer 依赖由宿主运行时提供），所以加载期不会因为解析不到 cordis 而失败。
 
 注意：手写的依赖项没有进 \`pnpm-lock.yaml\`。这不影响启动（bundle 列表与目录联接已经把包接上），但若之后在 profile 里跑带 \`--frozen-lockfile\` 的安装，需要先跑一次普通 \`pnpm install\` 让锁文件对齐。
+
+## 第 5 轮 · 公开发布
+
+- 仓库：<https://github.com/linanbuan/dsh-system-notify>（public，默认分支 \`main\`，8 个提交）
+- 推送：插件源码（\`index.js\`、\`lib/\`）、\`cordis.patch.yml\`、原生发送端源码与脚本、\`test/\`、文档（中英 README、原生协议、运行时调研、本日志）、脱敏后的原生端证据 JSON。
+- 不推送：\`.local/\`（asar 提取物、cordis 校验目录、profile 备份）、\`native/bin\` 与 \`native/obj\`（构建产物）、以及本机的 AI 工作指南。最后这个此前是被跟踪的，本轮用 \`git filter-branch\` 从**全部历史**里移除，并把文件名写进 \`.gitignore\`，本地文件原样保留。
+- 公开前清理：测试夹具里的本机演示路径换成中性路径；原生文档里一处由 exe 路径派生的 AUMID 片段改成占位形态；英文 README 补齐已知限制并把用例数从 68 改成 72；\`package.json\` 补 \`repository\` / \`homepage\` / \`bugs\`。
+- 验证：\`git log --all -- AGENTS\` 为空；远端 tree 共 56 个 blob，无 \`.local\` / \`bin\` / \`obj\` / \`.env\` / \`.bak\`；仓库页返回 200、README 正常渲染、License 被识别为 MIT；所有 markdown 相对链接都能解析。
