@@ -147,13 +147,9 @@ export function apply(ctx, rawConfig) {
       while (queue.length > 0) {
         const item = queue.shift()
         const result = await sink.send(item.notification)
-        if (result.ok === true) {
-          counters.sent += 1
-          lastSent = { at: Date.now(), ruleId: item.ruleId, title: item.notification.title, code: result.code }
-        } else {
-          counters.failed += 1
-          lastSent = { at: Date.now(), ruleId: item.ruleId, title: item.notification.title, code: result.code }
-        }
+        if (result.ok === true) counters.sent += 1
+        else counters.failed += 1
+        lastSent = { at: Date.now(), ruleId: item.ruleId, title: item.notification.title, ok: result.ok === true, code: result.code }
       }
     } catch (error) {
       logger.warn?.('系统弹窗：发送循环异常：' + String(error?.message ?? error))

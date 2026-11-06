@@ -35,37 +35,57 @@
     "c:storage:toast": 1,
     "c:voip": 0
   },
-  "notificationCount": 13,
+  "notificationCount": 15,
   "notifications": [
     {
-      "order": 7231,
-      "id": 8849,
-      "tag": "dsh-smoke",
-      "group": "dsh",
-      "type": "toast",
-      "arrivalTimeUtc": "2026-11-06T12:44:53.385253Z",
-      "expiryTimeUtc": "2026-11-09T12:44:53.385253Z",
-      "payload": "<toast launch=\"dsh://notification/dsh-native-sink-smoke\"><visual><binding template=\"ToastGeneric\"><text>DSH 系统弹窗 · 实测通知</text><text>这条通知由 Windows App SDK 的 AppNotificationManager 发出，用于验证 native 发送端链路。</text><text placement=\"attribution\">DeepSeek Harness · 原生发送端</text></binding></visual></toast>"
-    },
-    {
-      "order": 7230,
-      "id": 8845,
+      "order": 7235,
+      "id": 8854,
       "tag": "dsh-node-sample-",
       "group": "dsh",
       "type": "toast",
-      "arrivalTimeUtc": "2026-11-06T12:43:16.309420Z",
-      "expiryTimeUtc": "2026-11-09T12:43:16.309420Z",
+      "arrivalTimeUtc": "2026-11-06T12:46:28.686526Z",
+      "expiryTimeUtc": "2026-11-09T12:46:28.686526Z",
       "payload": "<toast launch=\"dsh://notification/sample-from-node\"><visual><binding template=\"ToastGeneric\"><text>节点侧调用成功</text><text>这条通知由 Node 以子进程方式调用 DshNotificationSink.exe 发出。</text><text placement=\"attribution\">DeepSeek Harness</text></binding></visual></toast>"
     },
     {
-      "order": 7229,
-      "id": 8844,
+      "order": 7234,
+      "id": 8853,
       "tag": "dsh-node-sample",
       "group": "dsh",
       "type": "toast",
-      "arrivalTimeUtc": "2026-11-06T12:43:15.740468Z",
-      "expiryTimeUtc": "2026-11-09T12:43:15.740468Z",
+      "arrivalTimeUtc": "2026-11-06T12:46:28.242794Z",
+      "expiryTimeUtc": "2026-11-09T12:46:28.242794Z",
       "payload": "<toast launch=\"dsh://notification/sample-from-node\"><visual><binding template=\"ToastGeneric\"><text>节点侧调用成功</text><text>这条通知由 Node 以子进程方式调用 DshNotificationSink.exe 发出。</text><text placement=\"attribution\">DeepSeek Harness</text></binding></visual></toast>"
+    },
+    {
+      "order": 7233,
+      "id": 8852,
+      "tag": "dsh-final-inline",
+      "group": "",
+      "type": "toast",
+      "arrivalTimeUtc": "2026-11-06T12:46:26.983246Z",
+      "expiryTimeUtc": "2026-11-09T12:46:26.983246Z",
+      "payload": "<toast><visual><binding template=\"ToastGeneric\"><text>内联 JSON 验证</text></binding></visual></toast>"
+    },
+    {
+      "order": 7232,
+      "id": 8851,
+      "tag": "dsh-final-stdin",
+      "group": "",
+      "type": "toast",
+      "arrivalTimeUtc": "2026-11-06T12:46:26.524401Z",
+      "expiryTimeUtc": "2026-11-09T12:46:26.524401Z",
+      "payload": "<toast><visual><binding template=\"ToastGeneric\"><text>stdin 验证</text><text>stdin 通道</text></binding></visual></toast>"
+    },
+    {
+      "order": 7231,
+      "id": 8850,
+      "tag": "dsh-smoke",
+      "group": "dsh",
+      "type": "toast",
+      "arrivalTimeUtc": "2026-11-06T12:46:26.043833Z",
+      "expiryTimeUtc": "2026-11-09T12:46:26.043833Z",
+      "payload": "<toast launch=\"dsh://notification/dsh-native-sink-smoke\"><visual><binding template=\"ToastGeneric\"><text>DSH 系统弹窗 · 实测通知</text><text>这条通知由 Windows App SDK 的 AppNotificationManager 发出，用于验证 native 发送端链路。</text><text placement=\"attribution\">DeepSeek Harness · 原生发送端</text></binding></visual></toast>"
     },
     {
       "order": 7225,

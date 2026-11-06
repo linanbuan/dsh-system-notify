@@ -109,7 +109,8 @@ const result = JSON.parse(r.stdout.trim());   // stdout 只有一行 JSON
 
 ## 3. 输出协议
 
-**stdout 永远只有一行严格 JSON**（无 BOM、无任何 .NET 日志）；诊断信息只写 stderr。
+**stdout 永远只有一行严格 JSON**（UTF-8、无 BOM、无任何 .NET 日志，中文原样输出不转义成 `\uXXXX`）；
+诊断信息只写 stderr。
 
 成功（退出码 0）：
 
@@ -183,7 +184,7 @@ const result = JSON.parse(r.stdout.trim());   // stdout 只有一行 JSON
       "bootstrapHResult": "0x00000000",
       "isSupported": true,
       "notificationSetting": "Enabled",
-      "historyCount": 11
+      "historyCount": 15
     }
   }
 }
@@ -339,6 +340,9 @@ AppNotificationManager.Default.Register("DeepSeek Harness", new Uri(iconPath)); 
 
 ## 9. 实测证据
 
+> 下面的条数（15）是最后一次抓取证据时的快照；每多跑一次实测发送，`--history` 的条数就会 +1，
+> 以仓库里 `native/evidence/` 下的文件为准。
+>
 > 实测机器：Windows 11 家庭中文版 10.0.26300（x64），.NET SDK 10.0.401，
 > 已装 Windows App Runtime 1.7 / 1.8 / 2.x，`Microsoft.WindowsAppRuntime.1.8` = 8000.994.2142.0。
 
@@ -346,10 +350,14 @@ AppNotificationManager.Default.Register("DeepSeek Harness", new Uri(iconPath)); 
 
 | 文件 | 关键内容 |
 | --- | --- |
-| `native/evidence/selftest.json` | `bootstrapOk=true`、`bootstrapHResult=0x00000000`、`isSupported=true`、`notificationSetting=Enabled`、`historyCount=11`、AUMID 注册内容含 `DisplayName` / `IconUri` |
-| `native/evidence/history-winappsdk.json` | `AppNotificationManager.GetAllAsync()` 返回 11 条本 AUMID 通知，含 `id` / `tag` / `group` 与完整 payload（title/body/attribution/actions 都对得上） |
+| `native/evidence/selftest.json` | `bootstrapOk=true`、`bootstrapHResult=0x00000000`、`isSupported=true`、`notificationSetting=Enabled`、`historyCount=15`、AUMID 注册内容含 `DisplayName` / `IconUri` |
+| `native/evidence/history-winappsdk.json` | `AppNotificationManager.GetAllAsync()` 返回 15 条本 AUMID 通知，含 `id` / `tag` / `group` 与完整 payload（title/body/attribution/actions 都对得上） |
 | `native/evidence/history-legacy.json` | `ToastNotificationManager.History.GetHistory(aumid)` 里同样是这批通知（交叉验证） |
 | `native/evidence/notification-db.json` | Windows 通知平台数据库 `wpndatabase.db` 原始记录：handler `DeepSeek.DSH.SystemNotification / app:desktop`，每条通知的到达时间与 payload，以及该应用开关 `s:banner=1, s:toast=1` |
+| `native/evidence/capture-summary.json` | `capture-evidence.ps1` 的抓取记录：逐帧时间线、是否检测到横幅窗口（本机为 `false`，即横幅被抑制）、截图落盘位置（`%TEMP%`，不进仓库） |
+
+> 证据 JSON 里的本机绝对路径已用 `native/scripts/sanitize-evidence.ps1` 归一化成 `<repo>` / `%USERPROFILE%` / `%TEMP%`，
+> 避免个人信息进仓库；重新生成证据后要再跑一次这个脚本。
 
 关键命令与实际输出（原文摘录）：
 
@@ -359,21 +367,21 @@ PS> native\bin\Release\DshNotificationSink.exe native\samples\basic.json
 
 PS> native\bin\Release\DshNotificationSink.exe --history --limit 20
 {"ok":true,"source":"AppNotificationManager.GetAllAsync","aumid":"DeepSeek.DSH.SystemNotification",
- "appName":"DeepSeek Harness","count":11,"elapsedMs":65,"notifications":[
+ "appName":"DeepSeek Harness","count":15,"elapsedMs":65,"notifications":[
    {"id":8841,"tag":"dsh-smoke","group":"dsh","expiration":"...",
     "payload":"<toast launch=\"dsh://notification/dsh-native-sink-smoke\"><visual><binding template=\"ToastGeneric\">
       <text>DSH 系统弹窗 · 实测通知</text><text>这条通知由 Windows App SDK 的 AppNotificationManager 发出...</text>
       <text placement=\"attribution\">DeepSeek Harness · 原生发送端</text></binding></visual></toast>"}]}
 
 PS> native\bin\Release\DshNotificationSink.exe --history-legacy --limit 20
-{"ok":true,"source":"ToastNotificationManager.History.GetHistory","count":11,...}
+{"ok":true,"source":"ToastNotificationManager.History.GetHistory","count":15,...}
 
 PS> node native\samples\invoke-from-node.cjs
 [stdin]    ok=true id=8842 via=winappsdk aumid=DeepSeek.DSH.SystemNotification elapsedMs=464
 [file-arg] ok=true id=8843 via=winappsdk aumid=DeepSeek.DSH.SystemNotification elapsedMs=442
 
 PS> python native\scripts\export-notification-db.py --out native\evidence\notification-db.json
-handler=DeepSeek.DSH.SystemNotification/app:desktop  s:banner=1  s:toast=1  notificationCount=11
+handler=DeepSeek.DSH.SystemNotification/app:desktop  s:banner=1  s:toast=1  notificationCount=15
 ```
 
 ### 关于「屏幕上没看到横幅」
@@ -456,6 +464,7 @@ native/
 ├── assets/dsh-notification.png     默认通知图标（构建时复制到输出目录）
 ├── samples/                        请求样例 + Node 调用样例
 ├── scripts/capture-evidence.ps1    横幅截图 + History 证据抓取
+├── scripts/sanitize-evidence.ps1   证据 JSON 的本机路径归一化（提交前跑）
 ├── scripts/export-notification-db.py  导出 wpndatabase.db 里本 AUMID 的记录
 ├── evidence/                       已提交的文本证据（见该目录 README）
 └── build.ps1                       冷构建脚本（UTF-8 with BOM，PS 5.1 / pwsh 7 都可跑）

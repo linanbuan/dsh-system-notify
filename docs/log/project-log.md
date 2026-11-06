@@ -94,3 +94,26 @@
 - 硬杀/崩溃路径没有 `turn/end`，要兜住只能做启动补偿自检（遍历会话找末尾未闭合的 turn）；
 - 退出路径（`session/disposed` 成批到达，宿主预算 5 s）上的通知是尽力而为；
 - 自定义 `rules` 会整体替换内置表（含新增的 `computer-control-call`），文档已注明。
+
+## 第 3 轮 · 原生发送端收尾
+
+### 改动
+
+- \`native/build.ps1\`、\`capture-evidence.ps1\`、\`sanitize-evidence.ps1\` 补 UTF-8 BOM，Windows PowerShell 5.1 下也能跑（实测 5.1.26100：\`-Clean -Check\` exit 0，3.3 s；\`-Clean -Quiet\` exit 0，4.1 s）；
+- NuGet 从 \`Microsoft.WindowsAppSDK\` 元包改为 \`Runtime\` + \`Foundation\`，产物 36.3 MB → 27.3 MB（31 个文件）；
+- 输出 JSON 不再做 \`\uXXXX\` 转义，中文原样输出；新增 \`scripts/sanitize-evidence.ps1\`，证据 JSON 里的本机路径归一化为 \`<repo>\` / \`%USERPROFILE%\` / \`%TEMP%\`；
+- \`capture-evidence.ps1\` 修掉"把任何 CoreWindow 当通知横幅"的误报，改为按 Toast 类名 + ShellExperienceHost/ShellHost/explorer 进程判定；
+- \`docs/native-sink.md\`（12 节）落地：输入/输出协议、10 个错误码 ↔ 退出码、bootstrap 决策、AUMID 注册、降级触发条件、实测证据索引、11 条已知限制、排障表。
+
+### 验证
+
+- 三条输入路径均通（argv 文件 / argv 内联 JSON / stdin），\`via=winappsdk\`；缺 title 返回 \`INVALID_INPUT\` exit=2；
+- \`--history\` 与 \`--history-legacy\` 各 15 条同一批通知，\`notification-db.json\` 里 \`s:banner=1\` \`s:toast=1\`；
+- 精简后重新构建的助手再跑一次插件侧 e2e：\`{"ok":true,"via":"winappsdk"}\`，\`--history\` 里 \`tag=e2e group=dsh\`，说明 Node 侧契约没有被改动打破。
+
+### 遗留与风险（原生侧）
+
+- 按钮点击不回调 Node（one-shot 进程，\`NotificationInvoked\` 无人监听）；插件因此不发 \`actions\`；
+- 单次发送约 0.5 s（\`Register()\` + 跨进程 RPC），要 100 ms 级需长驻进程，未实现；
+- 只验证 x64；framework-dependent，需要 .NET 10 运行时；
+- 横幅截图未取得：测试时段前台是全屏应用，系统把横幅压掉、只投递到通知中心（三条证据确认通知已被平台接收，文档第 9 节如实记录，未粉饰）。

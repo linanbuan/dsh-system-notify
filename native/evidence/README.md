@@ -10,6 +10,10 @@
 | `history-winappsdk.json` | `DshNotificationSink.exe --history --limit 20` | `AppNotificationManager.GetAllAsync()` 的原始输出：证明通知真的进了通知中心（本应用 AUMID 名下） |
 | `history-legacy.json` | `DshNotificationSink.exe --history-legacy --limit 20` | `ToastNotificationManager.History.GetHistory(aumid)` 的原始输出（交叉验证，旧版 API 也能看到同一批通知） |
 | `notification-db.json` | `python scripts/export-notification-db.py --out evidence/notification-db.json` | Windows 通知平台数据库 `wpndatabase.db` 里属于本 AUMID 的记录：handler 类型、每条通知的 id/tag/group/到达时间/payload、该应用的通知开关（`s:banner`/`s:toast`） |
+| `capture-summary.json` | `pwsh -File scripts/capture-evidence.ps1` | 抓取横幅时的时间线与结论（是否检测到横幅窗口、截图落盘位置） |
+
+> 提交前请跑 `pwsh -File native/scripts/sanitize-evidence.ps1`：它把这些 JSON 里的本机绝对路径
+> 归一化成 `<repo>` / `%USERPROFILE%` / `%TEMP%`。
 
 实测环境：Windows 11 家庭中文版 10.0.26300，x64，.NET SDK 10.0.401，
 Windows App Runtime 1.8 已安装（框架包 `Microsoft.WindowsAppRuntime.1.8` 8000.994.2142.0）。

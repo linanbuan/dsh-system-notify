@@ -69,11 +69,11 @@ internal static class Program
                 return await SelfTestAsync(BuildContext(tokens)).ConfigureAwait(false);
 
             default:
-                return await SendAsync(tokens, noFallback).ConfigureAwait(false);
+                return Send(tokens, noFallback);
         }
     }
 
-    private static async Task<int> SendAsync(List<string> tokens, bool noFallback)
+    private static int Send(List<string> tokens, bool noFallback)
     {
         var json = ReadRequestText(tokens);
         var request = NotificationRequest.Parse(json);
@@ -114,7 +114,6 @@ internal static class Program
             }
         }
 
-        await Task.CompletedTask.ConfigureAwait(false);
         return JsonOut.WriteOk(notificationId, request.Aumid, ElapsedMs(), via);
     }
 
