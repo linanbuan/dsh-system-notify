@@ -8,3 +8,6 @@ node_modules/
 
 # CodeGraph 索引目录（工具自动生成）
 .codegraph/
+
+# 本地 AI 工作指南：只留在本机，不跟踪、不推送
+AGENTS.md

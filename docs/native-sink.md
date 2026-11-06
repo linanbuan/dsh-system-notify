@@ -298,7 +298,7 @@ AppNotificationManager.Default.Register("DeepSeek Harness", new Uri(iconPath)); 
 
 **踩过的坑（实测）**：AUMID 必须在**第一次访问 `AppNotificationManager.Default` 之前**设置。
 先取 `Default` 再 `SetCurrentProcessExplicitAppUserModelID` 时，运行时会把它固化成由 exe 路径派生的
-默认 AUMID（注册表里能看到 `d:.ai....dshnotificationsink.exe` 这样的键），结果是：
+默认 AUMID（注册表里能看到形如 `c:....dshnotificationsink.exe` 的派生键），结果是：
 
 - 通知确实发出去了，但归属到那个派生 AUMID；
 - `GetAllAsync()`（History）查本 AUMID 得到 0 条，证据链断掉；

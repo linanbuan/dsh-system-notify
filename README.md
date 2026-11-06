@@ -279,7 +279,7 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
 
     node --test "test/*.test.mjs"
 
-68 条用例，覆盖配置归一化、信号翻译、规则优先级、节流（含跨零点静音）、文案渲染、判定顺序、发送端降级、插件契约（含"不许碰 ctx.tool / ctx.systemPrompt"的 Proxy 断言），以及一组**真 cordis 上下文**的冒烟测试（装得上、收得到事件、卸载后不再发）。
+72 条用例，覆盖配置归一化、信号翻译、规则优先级、节流（含跨零点静音）、文案渲染、判定顺序、发送端降级、插件契约（含"不许碰 ctx.tool / ctx.systemPrompt"的 Proxy 断言），以及一组**真 cordis 上下文**的冒烟测试（装得上、收得到事件、卸载后不再发）。
 
 那组真 cordis 测试在裸仓库里会跳过（解析不到 `@deepseek-ai/cordis`）。想强制运行，把 `DSH_CORDIS_PATH` 指到一个能解析依赖的 cordis 目录即可。
 
@@ -301,7 +301,7 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
     lib/sinks.js             windows / log / none 发送端与降级
     lib/native.js            原生助手定位、构建、调用
     native/                  Windows App SDK 通知助手（C#）
-    test/                    68 条用例
+    test/                    72 条用例
     docs/native-sink.md      原生端协议：stdin/stdout JSON、错误码、AUMID、降级路径
     docs/research/           运行时检测点调研（每条结论带 文件:行号）
     docs/log/project-log.md  项目日志（按轮次追加）

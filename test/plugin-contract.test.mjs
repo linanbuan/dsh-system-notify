@@ -87,7 +87,7 @@ function settle(ms = 60) {
 
 /** 造一条假会话。 */
 function session(id = 's1', extra = {}) {
-  return { id, header: { cwd: 'D:\\AI\\demo', isSeeded: false, ...extra } }
+  return { id, header: { cwd: 'D:\\projects\\demo', isSeeded: false, ...extra } }
 }
 
 /** 关掉节流与授权延迟，让测例只验证链路本身。 */

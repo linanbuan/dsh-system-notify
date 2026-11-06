@@ -87,11 +87,22 @@ Four throttle gates run after the rule match: duplicate key, per-key interval, g
 
     node --test "test/*.test.mjs"
 
-68 cases: config normalization, signal translation, rule priority, throttling (including quiet hours across midnight), formatting, decision order, sink fallback, the plugin contract, and a smoke suite against a **real cordis Context** (mounts, receives `session/event`, goes silent after dispose). The cordis suite skips in a bare checkout; set `DSH_CORDIS_PATH` to force it.
+72 cases: config normalization, signal translation, rule priority, throttling (including quiet hours across midnight), formatting, decision order, sink fallback, the plugin contract, and a smoke suite against a **real cordis Context** (mounts, receives `session/event`, goes silent after dispose). The cordis suite skips in a bare checkout; set `DSH_CORDIS_PATH` to force it.
 
 ## Limits
 
-Windows only for the sending half (`log` elsewhere). `session/disposed` means "session destroyed" (app quit / plugin reload) — closing a tab does not fire it. A hard kill leaves no `turn/end`, so that turn is never announced; catching it would need a startup compensation sweep. Notifications during shutdown are best effort: the host gets ~5 s, then SIGTERM→SIGKILL after ~10 s. Notification actions are not wired to the DSH UI yet. When the Windows App SDK path fails, the native helper falls back to the legacy `ToastNotificationManager` by design and reports it on stderr and in `/status`.
+- Windows only for the sending half (`log` elsewhere).
+- `session/disposed` means "session destroyed" (app quit / plugin reload) — closing a tab does not fire it.
+- A hard kill leaves no `turn/end`, so that turn is never announced; catching it would need a startup compensation sweep.
+- Notifications during shutdown are best effort: the host gets ~5 s, then SIGTERM→SIGKILL after ~10 s.
+- Computer control does **not** go through DSH approvals, so it is detected on `tool/call` (default on, 5 minute per-rule cooldown) rather than on `approval/asked`.
+- Notification **buttons do nothing**: the native helper is one process per call, so nothing is listening for `NotificationInvoked` after `Show()`. The plugin therefore sends no `actions`.
+- One send costs ~0.5 s (`Register()` plus cross-process RPC per call), so notifications are queued, not fired concurrently.
+- The native helper is framework-dependent: it needs the .NET 10 runtime, and only x64 is tested.
+- Toasts on the same `tag` do not replace each other; each one becomes its own Notification Center entry.
+- Whether a banner is rendered at all is up to Windows: Do Not Disturb, full-screen apps and per-app toggles can suppress it. The helper only guarantees the notification was accepted by the platform (`--history` proves it).
+- No screenshot is shipped: the capture runs taken during development had a full-screen app in the foreground, so Windows suppressed the banners and only delivered them to the Notification Center. `native/scripts/capture-evidence.ps1` reproduces it on a quiet desktop.
+- When the Windows App SDK path fails, the native helper falls back to the legacy `ToastNotificationManager` by design and reports it on stderr and in `/status`.
 
 ## License
 

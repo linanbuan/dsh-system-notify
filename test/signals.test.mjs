@@ -3,12 +3,12 @@ import assert from 'node:assert/strict'
 import { SignalBook, basenameOf, describeTurnReason } from '../lib/signals.js'
 
 /** 造一条假会话：只要 id 与 header，够 describe() 用。 */
-function session(id = 's1', header = { cwd: 'D:\\AI\\demo', isSeeded: false }) {
+function session(id = 's1', header = { cwd: 'D:\\projects\\demo', isSeeded: false }) {
   return { id, header }
 }
 
 test('basenameOf 同时认两种分隔符', () => {
-  assert.equal(basenameOf('D:\\AI\\demo'), 'demo')
+  assert.equal(basenameOf('D:\\projects\\demo'), 'demo')
   assert.equal(basenameOf('/home/me/proj/'), 'proj')
   assert.equal(basenameOf(''), '')
   assert.equal(basenameOf(undefined), '')
@@ -35,7 +35,7 @@ test('无关事件不产生信号，也不做分配（只认四个类型）', ()
 
 test('approval/asked → 授权信号，带工具名与原因', () => {
   const book = new SignalBook()
-  const target = session('s1', { cwd: 'D:\\AI\\demo', isSeeded: false })
+  const target = session('s1', { cwd: 'D:\\projects\\demo', isSeeded: false })
   book.observe(target, { type: 'session/title', data: { title: '迁移脚本' } })
   book.observe(target, { type: 'turn/start', data: { turn: 2 } })
   const signal = book.observe(target, { type: 'approval/asked', data: { id: 'req-9', toolName: 'pwsh', reason: 'danger-full-access', callId: 'c1' } })
@@ -51,7 +51,7 @@ test('approval/asked → 授权信号，带工具名与原因', () => {
 
 test('没有标题时用 cwd 最后一段，再退到会话 id', () => {
   const book = new SignalBook()
-  const signal = book.observe(session('abc', { cwd: 'D:\\AI\\demo', isSeeded: false }), {
+  const signal = book.observe(session('abc', { cwd: 'D:\\projects\\demo', isSeeded: false }), {
     type: 'approval/asked',
     data: { id: 'r', toolName: 'bash' },
   })

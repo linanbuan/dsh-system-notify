@@ -6,6 +6,14 @@
   "description": "系统弹窗 · System notification — DeepSeek Harness 宿主插件：在 agent 运行时层检测「会话要求授权 / 电脑操控请求 / 会话终止 / 任务结束」，通过 Windows App SDK 弹出系统通知。检测点独立于 LLM 输出，规则与发送解耦，支持开关与节流。",
   "icon": "./icon.svg",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/linanbuan/dsh-system-notify.git"
+  },
+  "homepage": "https://github.com/linanbuan/dsh-system-notify#readme",
+  "bugs": {
+    "url": "https://github.com/linanbuan/dsh-system-notify/issues"
+  },
   "keywords": [
     "deepseek-harness",
     "dsh",

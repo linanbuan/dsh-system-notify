@@ -62,7 +62,7 @@ test('真 cordis：装得上、收得到 session/event、卸载后不再发', { 
   })
   await fiber
 
-  const session = { id: 'real-1', header: { cwd: 'D:\\AI\\demo', isSeeded: false } }
+  const session = { id: 'real-1', header: { cwd: 'D:\\projects\\demo', isSeeded: false } }
   ctx.emit('session/event', session, { type: 'turn/start', data: { turn: 1 } })
   ctx.emit('session/event', session, { type: 'approval/asked', data: { id: 'r1', toolName: 'pwsh', reason: 'danger-full-access' } })
   await settle()
