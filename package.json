@@ -29,11 +29,14 @@
     "README.md",
     "README.en.md",
     "LICENSE",
-    "docs/*.md",
-    "native/*.csproj",
+    "docs/**/*.md",
     "native/*.cs",
+    "native/*.csproj",
     "native/*.ps1",
     "native/README.md",
+    "native/assets/*",
+    "native/samples/*",
+    "native/scripts/*",
     "test/*.mjs"
   ],
   "scripts": {
