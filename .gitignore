@@ -1,0 +1,7 @@
+# 本地临时工作区（asar 提取、测试产物等），不进入版本库
+.local/
+node_modules/
+**/bin/
+**/obj/
+*.user
+*.log
