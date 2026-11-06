@@ -83,12 +83,14 @@ test('会话销毁：如实带出销毁时是否还有一轮在跑，并忘记�
   const busy = book.observeDisposed(running)
   assert.equal(busy.kind, 'session-end')
   assert.equal(busy.fields.wasRunning, 'true')
+  assert.equal(busy.fields.reasonKind, 'running')
   assert.equal(book.sessions.size, 0)
 
   const idleBook = new SignalBook()
   const idle = session('s2')
   const quiet = idleBook.observeDisposed(idle)
   assert.equal(quiet.fields.wasRunning, 'false')
+  assert.equal(quiet.fields.reasonKind, 'idle')
 })
 
 test('子会话（origin=subagent 或带 parentSession）被标记为 isChild', () => {
@@ -98,6 +100,22 @@ test('子会话（origin=subagent 或带 parentSession）被标记为 isChild', 
 
   const child = book.observe({ id: 'y', header: { parentSession: 'p', isSeeded: false } }, { type: 'approval/asked', data: { id: 'r', toolName: 'bash' } })
   assert.equal(child.isChild, true)
+})
+
+test('tool/call 默认不造信号；打开 trackToolCalls 后才翻译成 tool-call 信号', () => {
+  const target = session('t1')
+  const event = { type: 'tool/call', data: { turn: 3, step: 1, callId: 'call-1', name: 'computer_use', arguments: {} } }
+
+  const off = new SignalBook()
+  assert.equal(off.observe(target, event), null)
+
+  const on = new SignalBook({ trackToolCalls: true })
+  const signal = on.observe(target, event)
+  assert.equal(signal.kind, 'tool-call')
+  assert.equal(signal.fields.tool, 'computer_use')
+  assert.equal(signal.fields.turn, '3')
+  assert.equal(signal.dedupeKey, 'tool:t1:call-1')
+  assert.equal(signal.throttleKey, 'tool:t1')
 })
 
 test('agent/error → 错误信号，去重键带轮次与步骤', () => {

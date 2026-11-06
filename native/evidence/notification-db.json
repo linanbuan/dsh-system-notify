@@ -1,0 +1,171 @@
+{
+  "source": "%USERPROFILE%\\AppData\\Local\\Microsoft\\Windows\\Notifications\\wpndatabase.db",
+  "aumid": "DeepSeek.DSH.SystemNotification",
+  "handlers": [
+    {
+      "recordId": 891,
+      "primaryId": "DeepSeek.DSH.SystemNotification",
+      "handlerType": "app:desktop",
+      "createdTime": "2026-11-06 12:29:28"
+    }
+  ],
+  "handlerSettings": {
+    "s:tickle": 0,
+    "c:tile": 1,
+    "r:badge": 0,
+    "s:lock:toast": 1,
+    "s:tile": 1,
+    "s:lock:badge": 1,
+    "s:banner": 1,
+    "s:lock:tile": 1,
+    "s:toast": 1,
+    "r:tile": 0,
+    "s:badge": 1,
+    "s:audio": 1,
+    "s:voip": 1,
+    "s:stopCloud": 0,
+    "s:listenerEnabled": 1,
+    "c:cloud": 1,
+    "c:toast": 1,
+    "c:internet": 1,
+    "c:badge": 1,
+    "c:ringing": 1,
+    "c:tickle": 1,
+    "c:storage:tile": 1,
+    "c:storage:toast": 1,
+    "c:voip": 0
+  },
+  "notificationCount": 13,
+  "notifications": [
+    {
+      "order": 7231,
+      "id": 8849,
+      "tag": "dsh-smoke",
+      "group": "dsh",
+      "type": "toast",
+      "arrivalTimeUtc": "2026-11-06T12:44:53.385253Z",
+      "expiryTimeUtc": "2026-11-09T12:44:53.385253Z",
+      "payload": "<toast launch=\"dsh://notification/dsh-native-sink-smoke\"><visual><binding template=\"ToastGeneric\"><text>DSH 系统弹窗 · 实测通知</text><text>这条通知由 Windows App SDK 的 AppNotificationManager 发出，用于验证 native 发送端链路。</text><text placement=\"attribution\">DeepSeek Harness · 原生发送端</text></binding></visual></toast>"
+    },
+    {
+      "order": 7230,
+      "id": 8845,
+      "tag": "dsh-node-sample-",
+      "group": "dsh",
+      "type": "toast",
+      "arrivalTimeUtc": "2026-11-06T12:43:16.309420Z",
+      "expiryTimeUtc": "2026-11-09T12:43:16.309420Z",
+      "payload": "<toast launch=\"dsh://notification/sample-from-node\"><visual><binding template=\"ToastGeneric\"><text>节点侧调用成功</text><text>这条通知由 Node 以子进程方式调用 DshNotificationSink.exe 发出。</text><text placement=\"attribution\">DeepSeek Harness</text></binding></visual></toast>"
+    },
+    {
+      "order": 7229,
+      "id": 8844,
+      "tag": "dsh-node-sample",
+      "group": "dsh",
+      "type": "toast",
+      "arrivalTimeUtc": "2026-11-06T12:43:15.740468Z",
+      "expiryTimeUtc": "2026-11-09T12:43:15.740468Z",
+      "payload": "<toast launch=\"dsh://notification/sample-from-node\"><visual><binding template=\"ToastGeneric\"><text>节点侧调用成功</text><text>这条通知由 Node 以子进程方式调用 DshNotificationSink.exe 发出。</text><text placement=\"attribution\">DeepSeek Harness</text></binding></visual></toast>"
+    },
+    {
+      "order": 7225,
+      "id": 8840,
+      "tag": "approval",
+      "group": "dsh",
+      "type": "toast",
+      "arrivalTimeUtc": "2026-11-06T12:39:52.065484Z",
+      "expiryTimeUtc": "2026-11-09T12:39:52.065484Z",
+      "payload": "<toast scenario=\"urgent\"><visual><binding template=\"ToastGeneric\"><text>会话请求授权</text><text>pwsh 需要授权：sandbox: danger-full-access · 端到端联调</text></binding></visual><audio src=\"ms-winsoundevent:Notification.Reminder\" /></toast>"
+    },
+    {
+      "order": 7223,
+      "id": 8838,
+      "tag": "cold",
+      "group": "dsh",
+      "type": "toast",
+      "arrivalTimeUtc": "2026-11-06T12:38:53.580327Z",
+      "expiryTimeUtc": "2026-11-09T12:38:53.580327Z",
+      "payload": "<toast><visual><binding template=\"ToastGeneric\"><text>系统弹窗 · 冷构建</text><text>这条通知来自一次从零开始的 dotnet build（autoBuild 路径）。</text></binding></visual></toast>"
+    },
+    {
+      "order": 7221,
+      "id": 8832,
+      "tag": "dsh-node",
+      "group": "",
+      "type": "toast",
+      "arrivalTimeUtc": "2026-11-06T12:35:17.354400Z",
+      "expiryTimeUtc": "2026-11-09T12:35:17.354400Z",
+      "payload": "<toast><visual><binding template=\"ToastGeneric\"><text>Node 子进程调用</text><text>stdin 通道（Node spawn）</text></binding></visual></toast>"
+    },
+    {
+      "order": 7219,
+      "id": 8830,
+      "tag": "toolongtagvalue-",
+      "group": "",
+      "type": "toast",
+      "arrivalTimeUtc": "2026-11-06T12:35:06.241224Z",
+      "expiryTimeUtc": "2026-11-09T12:35:06.241224Z",
+      "payload": "<toast><visual><binding template=\"ToastGeneric\"><text>未知场景测试</text></binding></visual></toast>"
+    },
+    {
+      "order": 7218,
+      "id": 8829,
+      "tag": "dsh-auth",
+      "group": "approval",
+      "type": "toast",
+      "arrivalTimeUtc": "2026-11-06T12:35:05.536346Z",
+      "expiryTimeUtc": "2026-11-09T12:35:05.536346Z",
+      "payload": "<toast duration=\"long\"><visual><binding template=\"ToastGeneric\"><text>需要授权：写入文件</text><text>agent 请求修改 package.json，允许吗？</text><text placement=\"attribution\">DeepSeek Harness</text></binding></visual><actions><action content=\"允许一次\" arguments=\"action=allow&amp;id=7\" activationType=\"foreground\" hint-cancelButton=\"false\" /><action content=\"拒绝\" arguments=\"action=deny&amp;id=7\" activationType=\"foreground\" hint-cancelButton=\"false\" /></actions><audio src=\"ms-winsoundevent:Notification.Reminder\" /></toast>"
+    },
+    {
+      "order": 7217,
+      "id": 8828,
+      "tag": "dsh-stdin",
+      "group": "",
+      "type": "toast",
+      "arrivalTimeUtc": "2026-11-06T12:35:04.937989Z",
+      "expiryTimeUtc": "2026-11-09T12:35:04.937989Z",
+      "payload": "<toast><visual><binding template=\"ToastGeneric\"><text>stdin 通道测试</text><text>通过 stdin 传入的请求</text></binding></visual></toast>"
+    },
+    {
+      "order": 7216,
+      "id": 8827,
+      "tag": "dsh-evidence",
+      "group": "dsh",
+      "type": "toast",
+      "arrivalTimeUtc": "2026-11-06T12:34:26.516866Z",
+      "expiryTimeUtc": "2026-11-09T12:34:26.516866Z",
+      "payload": "<toast launch=\"dsh://notification/dsh-evidence-1\"><visual><binding template=\"ToastGeneric\"><text>DSH 系统弹窗 · 实测通知</text><text>由 Windows App SDK AppNotificationManager 发出的真实通知（native 发送端实测）。</text><text placement=\"attribution\">DeepSeek Harness · 原生发送端</text></binding></visual></toast>"
+    },
+    {
+      "order": 7215,
+      "id": 8826,
+      "tag": "dsh-alarm",
+      "group": "",
+      "type": "toast",
+      "arrivalTimeUtc": "2026-11-06T12:32:49.506465Z",
+      "expiryTimeUtc": "2026-11-09T12:32:49.506465Z",
+      "payload": "<toast scenario=\"alarm\"><visual><binding template=\"ToastGeneric\"><text>DSH 提醒（alarm 场景）</text><text>如果你看到这条横幅，说明 Windows App SDK 通知已真实弹出。</text><text placement=\"attribution\">DeepSeek Harness</text></binding></visual><audio src=\"ms-winsoundevent:Notification.Reminder\" /></toast>"
+    },
+    {
+      "order": 7213,
+      "id": 8824,
+      "tag": "e2e",
+      "group": "dsh",
+      "type": "toast",
+      "arrivalTimeUtc": "2026-11-06T12:32:11.956827Z",
+      "expiryTimeUtc": "2026-11-09T12:32:11.956827Z",
+      "payload": "<toast scenario=\"urgent\"><visual><binding template=\"ToastGeneric\"><text>系统弹窗 · 端到端</text><text>这条通知由 DSH 插件的 Windows sink 经 Windows App SDK 发出。</text></binding></visual><audio src=\"ms-winsoundevent:Notification.Reminder\" /></toast>"
+    },
+    {
+      "order": 7212,
+      "id": 8823,
+      "tag": "dsh-approval",
+      "group": "dsh",
+      "type": "toast",
+      "arrivalTimeUtc": "2026-11-06T12:32:11.217222Z",
+      "expiryTimeUtc": "2026-11-09T12:32:11.217222Z",
+      "payload": "<toast launch=\"dsh://approval/42\" scenario=\"reminder\"><visual><binding template=\"ToastGeneric\"><text>需要你确认：执行命令</text><text>agent 想运行 npm run build，请回到 DSH 会话确认后继续。</text><text placement=\"attribution\">DeepSeek Harness · 原生发送端</text></binding></visual><actions><action content=\"允许\" arguments=\"action=approve&amp;id=42\" activationType=\"foreground\" hint-cancelButton=\"false\" /><action content=\"拒绝\" arguments=\"action=deny&amp;id=42\" activationType=\"foreground\" hint-cancelButton=\"false\" /></actions><audio src=\"ms-winsoundevent:Notification.Reminder\" /></toast>"
+    }
+  ]
+}

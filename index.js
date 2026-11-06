@@ -92,7 +92,11 @@ export function apply(ctx, rawConfig) {
   const rules = compileRules(config.rules, (message) => logger.warn?.('系统弹窗配置：' + message))
   const throttle = new Throttle(config.throttle)
   const engine = createEngine({ config, rules, throttle, idFactory: () => randomUUID() })
-  const book = new SignalBook({ idFactory: () => randomUUID() })
+  const book = new SignalBook({
+    idFactory: () => randomUUID(),
+    // 没有启用任何 tool-call 规则时，连工具调用信号都不造。
+    trackToolCalls: rules.some((rule) => rule.signal === 'tool-call' && rule.enabled === true),
+  })
   const sink = createSink({ rootDir: ROOT, config, logger })
 
   /**
@@ -223,7 +227,14 @@ export function apply(ctx, rawConfig) {
    */
   function onSessionEvent(session, event) {
     const type = event?.type
-    if (type !== 'approval/asked' && type !== 'approval/decided' && type !== 'turn/start' && type !== 'turn/end' && type !== 'session/title') {
+    if (
+      type !== 'approval/asked' &&
+      type !== 'approval/decided' &&
+      type !== 'turn/start' &&
+      type !== 'turn/end' &&
+      type !== 'session/title' &&
+      type !== 'tool/call'
+    ) {
       return
     }
     if (type === 'approval/decided') {

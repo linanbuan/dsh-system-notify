@@ -1,0 +1,77 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    DSH 系统弹窗 - Windows App SDK 原生通知发送端。
+
+    设计要点（详见 docs/native-sink.md）：
+    * WindowsPackageType=None => 未打包(unpackaged)应用：不用 MSIX，不需要管理员权限。
+    * WindowsAppSdkAutoInitialize / *Initialize 全部显式关闭：Windows App SDK 自带的
+      module initializer 默认使用 InitializeOptions.OnNoMatch_ShowUI，会在缺少
+      Windows App Runtime 时弹出模态对话框并卡住调用方，这对无窗口的 CLI 助手不可接受。
+      因此 bootstrap 由 WinAppRuntimeBootstrap.TryInitialize(None) 在我们自己的
+      Main 里完成，失败时能返回结构化 JSON 错误码。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+
+    <RootNamespace>Dsh.NativeSink</RootNamespace>
+    <AssemblyName>DshNotificationSink</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
+    <UseWinUI>false</UseWinUI>
+    <WindowsAppSdkAutoInitialize>false</WindowsAppSdkAutoInitialize>
+    <WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
+    <WindowsAppSdkDeploymentManagerInitialize>false</WindowsAppSdkDeploymentManagerInitialize>
+    <WindowsAppSdkUndockedRegFreeWinRTInitialize>false</WindowsAppSdkUndockedRegFreeWinRTInitialize>
+    <WindowsAppSdkCompatibilityInitialize>false</WindowsAppSdkCompatibilityInitialize>
+
+    <!-- 扁平化输出：native/bin/<Configuration>/ -->
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+
+    <!-- 冷启动优先：不做 tiered JIT 的额外预热工作 -->
+    <TieredPGO>false</TieredPGO>
+    <AutoreleasePoolSupport>false</AutoreleasePoolSupport>
+    <EventSourceSupport>false</EventSourceSupport>
+    <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
+  </PropertyGroup>
+
+  <!--
+    只需要 Runtime + Foundation 两个包：
+      * Foundation 提供 Microsoft.Windows.AppNotifications(.Builder) 与 bootstrap 的托管入口；
+      * Runtime 提供 Windows App Runtime 版本信息与"框架包依赖"校验。
+    不引用 Microsoft.WindowsAppSDK 元包（它会带进 WinUI/WebView2/Widgets/AI，产物从 27MB 涨到 36MB）。
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="1.8.250907003" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="1.8.250906002" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="assets\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      Windows App SDK 会把项目目录里的图片当资源复制进产物目录。
+      证据截图/文档不在运行时需要，显式排除，避免产物里混入无关文件。
+    -->
+    <PRIResource Remove="evidence\**\*" />
+    <Content Remove="evidence\**\*" />
+    <None Remove="evidence\**\*" />
+    <CopyToOutputDirectory Remove="evidence\**\*" />
+  </ItemGroup>
+
+</Project>

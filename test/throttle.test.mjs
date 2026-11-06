@@ -34,6 +34,16 @@ test('不同 dedupeKey 受 minIntervalMs 限制', () => {
   assert.equal(throttle.check({ dedupeKey: 'three', throttleKey: 'same' }).allow, true)
 })
 
+test('规则级冷却：intervalMs 覆盖全局最小间隔', () => {
+  const clock = clockAt()
+  const throttle = new Throttle({ dedupeWindowMs: 0, minIntervalMs: 1000, maxPerMinute: 100 }, clock.now)
+  assert.equal(throttle.check({ dedupeKey: 'a', throttleKey: 'same', intervalMs: 300_000 }).allow, true)
+  clock.advance(60_000)
+  assert.deepEqual(throttle.check({ dedupeKey: 'b', throttleKey: 'same', intervalMs: 300_000 }), { allow: false, reason: 'interval' })
+  clock.advance(240_000)
+  assert.equal(throttle.check({ dedupeKey: 'c', throttleKey: 'same', intervalMs: 300_000 }).allow, true)
+})
+
 test('每分钟上限是滑动窗口', () => {
   const clock = clockAt()
   const throttle = new Throttle({ dedupeWindowMs: 0, minIntervalMs: 0, maxPerMinute: 3 }, clock.now)

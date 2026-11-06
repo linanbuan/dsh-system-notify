@@ -1,0 +1,31 @@
+{
+    "capturedAt":  "2026-11-06T20:44:32.4728011+08:00",
+    "request":  "<repo>\\native\\samples\\basic.json",
+    "exe":  "<repo>\\native\\bin\\Release\\DshNotificationSink.exe",
+    "screen":  "{X=0,Y=0,Width=1707,Height=960}",
+    "imageDir":  "%TEMP%\\dsh-native-sink-evidence",
+    "bannerWindowDetected":  false,
+    "mayHaveBannerShot":  false,
+    "note":  "未检测到通知横幅窗口：系统可能处于勿扰/全屏静音状态，通知只进入通知中心（见 history-*.json）",
+    "timeline":  [
+                     "2026-11-06T20:44:26.5954461+08:00 baseline saved",
+                     "20:44:26.991 frame=1 shellWindows=",
+                     "20:44:27.279 frame=2 shellWindows=",
+                     "20:44:27.561 frame=3 shellWindows=",
+                     "20:44:27.839 frame=4 shellWindows=",
+                     "20:44:28.131 frame=5 shellWindows=",
+                     "20:44:28.401 frame=6 shellWindows=",
+                     "20:44:28.681 frame=7 shellWindows=",
+                     "20:44:28.977 frame=8 shellWindows=",
+                     "20:44:29.271 frame=9 shellWindows=",
+                     "20:44:29.559 frame=10 shellWindows=",
+                     "20:44:29.840 frame=11 shellWindows=",
+                     "20:44:30.125 frame=12 shellWindows=",
+                     "20:44:30.401 frame=13 shellWindows=",
+                     "20:44:30.686 frame=14 shellWindows=",
+                     "20:44:30.969 frame=15 shellWindows=",
+                     "20:44:31.277 frame=16 shellWindows=",
+                     "20:44:31.562 frame=17 shellWindows=",
+                     "20:44:31.848 frame=18 shellWindows="
+                 ]
+}

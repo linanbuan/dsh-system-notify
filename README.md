@@ -12,7 +12,7 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
 ## 目录
 
 - [它解决什么问题](#它解决什么问题)
-- [四个检测点](#四个检测点)
+- [检测点](#检测点)
 - [为什么不是 tool](#为什么不是-tool)
 - [通知长什么样](#通知长什么样)
 - [安装](#安装)
@@ -37,16 +37,21 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
 | 一轮任务失败/被阻塞/爆上下文 | 同上 | 「任务未完成」，带错误码与消息 |
 | 会话被终止 | 同上 | 「会话已终止」（只在终止时还有一轮在跑时才弹） |
 
-## 四个检测点
+## 检测点
 
 全部挂在 DSH 已经存在的运行时事件上，**不新增任何"让模型做决定"的环节**：
 
-| 检测点 | 来源 | 覆盖场景 |
-| --- | --- | --- |
-| `approval/asked` / `approval/decided` | `session/event`（审批服务写的会话事件） | 要求授权、提权、电脑操控请求 |
-| `turn/end` | `session/event`（agent-loop 在每轮收尾时追加） | 任务结束 / 失败 / 被阻塞 / 被中断 |
-| `session/disposed` | cordis 事件 | 会话终止 |
-| `agent/error` | cordis 事件 | 运行错误（默认关闭，turn/end 的 error 已覆盖大多数情况） |
+| 检测点 | 来源 | 覆盖场景 | 默认 |
+| --- | --- | --- | --- |
+| `approval/asked` / `approval/decided` | `session/event`（审批服务写的会话事件） | 要求授权、提权、电脑操控请求 | 开 |
+| `turn/end` | `session/event`（agent-loop 在每轮收尾时追加） | 任务结束 / 失败 / 被阻塞 / 被中断 | 开 |
+| `session/disposed` | cordis 事件 | 会话终止 | 开 |
+| `agent/error` | cordis 事件 | 运行错误（turn/end 的 error 已覆盖大多数情况） | 关 |
+| `tool/call` | `session/event`（每调用一个工具前追加） | **电脑操控**：操控类工具一被调用就提醒 | 开 |
+
+电脑操控为什么挂在 `tool/call` 上而不是审批事件上：本地运行时调研（[docs/research/runtime-hooks.md](docs/research/runtime-hooks.md)）确认，OpenCU 那套电脑操控**不经过** DSH 的审批服务——它自带一套 app-approvals，源码对 `ctx.approval` 零引用。所以"只看审批"就等于永远抓不到电脑操控。`computer_use` / `opencu` 这类工具被调用时，`tool/call` 是唯一纯事件级的挂点（`tools/pre-execute` 载荷更好，但要 `return next()` 才不打断调用，一个只读观察者没有理由插进那条链）。
+
+同一会话里连续几十次 `computer_use` 不会刷屏：这条规则带 5 分钟冷却（`cooldownMs`），节流桶按会话合并。
 
 两条与"贴心"有关的细节：
 
@@ -108,7 +113,7 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
 - **自动**：`sink.autoBuild` 默认开启。第一次要发通知时，插件会自己跑 `native/build.ps1`（没有这个脚本就退到 `dotnet build native/*.csproj -c Release`），构建期间的通知会排队等它；
 - **手动**：自己先编一次，之后启动零延迟：
 
-    # 需要 .NET SDK 8 或更高
+    # 需要 .NET SDK 10（原生侧目标 net10.0-windows10.0.19041.0）
     pwsh -NoProfile -File native/build.ps1
 
 构建产物落在 `native/bin/Release/`（已被 `.gitignore` 排除）。想确认发送端是否通，用诊断接口的 `/test`（见下），或直接跑助手自检：
@@ -143,7 +148,6 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
 
         scope:
           includeChildSessions: false      # 子 agent 会话要不要弹
-          notifyIdleSessionDispose: false  # 空闲会话结束要不要弹
           approvalGraceMs: 1500            # 授权通知的等待时间，0 = 立刻弹
 
         limits:
@@ -165,13 +169,17 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
 
 | id | 检测点 | 默认 | 说明 |
 | --- | --- | --- | --- |
-| `computer-control` | approval | 开 | 工具名匹配 `computer|cua|opencu|screen|mouse|keyboard` |
+| `computer-control` | approval | 开 | 走审批链路的操控类工具（工具名匹配 `computer|cua|opencu|screen|mouse|keyboard`） |
 | `approval` | approval | 开 | 兜住其余所有授权请求 |
+| `computer-control-call` | tool-call | 开 | 操控类工具被调用就提醒，5 分钟冷却 |
 | `turn-completed` | turn-end | 开 | `reason.kind = completed` |
 | `turn-failed` | turn-end | 开 | `error / blocked / max-tokens` |
 | `turn-aborted` | turn-end | 关 | 你亲手按的停止，通常不需要再弹一次 |
-| `session-end` | session-end | 开 | 只在终止时还有一轮在跑时才弹 |
+| `session-end` | session-end | 开 | 会话销毁时那一轮还在跑 |
+| `session-end-idle` | session-end | 关 | 会话销毁时本来就空闲（几乎每次退出程序都会命中，默认不打扰） |
 | `agent-error` | agent-error | 关 | 与 turn-failed 重复，按需打开 |
+
+内置一共九条。写自定义 `rules` 时 `signal` 可取值：`approval`、`tool-call`、`turn-end`、`session-end`、`agent-error`；`cooldownMs`（0–3600000）是该规则的冷却时间，0 表示沿用全局 `throttle.minIntervalMs`。
 
 自定义规则（`rules` 一旦写了就整体替换内置表，想保留内置的请一并抄过去）：
 
@@ -180,7 +188,7 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
         rules:
           - id: approval
             enabled: true
-            signal: approval            # approval | turn-end | session-end | agent-error
+            signal: approval            # approval | tool-call | turn-end | session-end | agent-error
             match:
               toolName: 'bash|pwsh'     # 可选，正则
             title: '要你点头'
@@ -241,7 +249,9 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
 
 **构建失败**
 
-`dotnet --list-sdks` 有 .NET SDK 8+、`nuget.org` 可达即可。失败信息会以一条 `系统弹窗：构建失败（退出码 …）` 出现在 DSH 日志里，修好之后重启 DSH，或先手动跑一次 `native/build.ps1`。
+`dotnet --list-sdks` 要有 .NET SDK 10（原生侧目标是 `net10.0-windows10.0.19041.0`）或更新版本，`nuget.org` 要可达。失败信息会以一条 `系统弹窗：构建失败（退出码 …）` 出现在 DSH 日志里，修好之后重启 DSH，或先手动跑一次 `native/build.ps1`。
+
+插件调用 `native/build.ps1` 时**优先用 pwsh**（PowerShell 7）。原因：Windows PowerShell 5.1 会按系统 ANSI 代码页解码无 BOM 的 UTF-8 脚本，脚本里的中文注释会让它误报"缺少结束符 `}`"——这条错看起来像语法错，其实是编码错。没有 pwsh 时插件会退回 5.1 并在日志里提示。
 
 **我不想要通知了**
 
@@ -256,9 +266,14 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
 ## 已知限制
 
 - 只有 Windows 有发送端。其他平台 `sink.provider` 会退到 `log`（只写日志），检测与节流照常工作；
-- 通知里的按钮点了不会回到 DSH 对应会话（原生助手支持 `actions`，插件目前不发按钮）；
+- 通知里的按钮点了**不会有任何回调**：原生助手是"一次调用一个进程"，`Show()` 之后进程即退出，没人监听 `NotificationInvoked`。插件因此不发按钮（发了会让人误以为点了有用）；
+- 原生助手是 framework-dependent 的，**运行需要 .NET 10 运行时**（装了 SDK 10 的构建机自带）；另一台只部署不构建的机器上，要么装运行时，要么改成 self-contained 发布；
+- 同 `tag` 的通知**不会互相替换**，每条都是通知中心里的独立条目（Windows App SDK 不自动替换）；
+- 单次发送约 0.5 秒（每次都要重新 `Register()`），所以通知是串行队列而不是并发；队列上限 32 条，超了丢最旧的；
 - Windows App SDK 路径失败时，原生助手会按设计降级到旧版 `ToastNotificationManager`（按钮、urgency 等特性可能不完全生效），降级信息写在 stderr 与 `/status` 里；
-- 会话在空闲状态下结束不发通知，因为 DSH 的 `session/disposed` 不区分"关窗口"和"退出程序"，全弹会在每次退出时抖一堆。
+- **`session/disposed` 的真实语义**：关会话标签、归档会话、子会话结束都**不**触发它；它只在关主窗口（≈退出程序）与插件重载时成批到达。所以 `session-end` 的文案是"第 N 轮没有跑完（会话已销毁）"，而不是"你关掉了会话"；空闲销毁由默认关闭的 `session-end-idle` 负责，否则每次退出都会抖一串。
+- **硬杀/崩溃没有 `turn/end`**：进程被 SIGKILL 或崩溃时，那一轮不会写 `turn/end`，也就不会通知。要兜住只能在下次启动做补偿自检（遍历会话找末尾未闭合的 `turn/start`），当前版本没做。
+- **退出路径上的通知是尽力而为**：宿主关停预算约 5 秒，桌面主进程最多再等 10 秒就 SIGTERM→SIGKILL，插件在插件卸载时会放弃还没发出的队列（并留一条警告）。
 
 ## 测试
 
@@ -281,7 +296,9 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
     lib/native.js            原生助手定位、构建、调用
     native/                  Windows App SDK 通知助手（C#）
     test/                    68 条用例
-    docs/                    原生端协议、运行时检测点调研、项目日志
+    docs/native-sink.md      原生端协议：stdin/stdout JSON、错误码、AUMID、降级路径
+    docs/research/           运行时检测点调研（每条结论带 文件:行号）
+    docs/log/project-log.md  项目日志（按轮次追加）
 
 ## License
 

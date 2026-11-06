@@ -1,0 +1,16 @@
+{
+  "id": "dsh-native-sink-approval",
+  "appName": "DeepSeek Harness",
+  "title": "需要你确认：执行命令",
+  "body": "agent 想运行 npm run build，请回到 DSH 会话确认后继续。",
+  "tag": "dsh-approval",
+  "group": "dsh",
+  "scenario": "reminder",
+  "urgency": "high",
+  "attribution": "DeepSeek Harness · 原生发送端",
+  "launchArgs": "dsh://approval/42",
+  "actions": [
+    { "id": "approve", "text": "允许", "arguments": "action=approve&id=42", "activationType": "foreground" },
+    { "id": "deny", "text": "拒绝", "arguments": "action=deny&id=42", "activationType": "foreground" }
+  ]
+}

@@ -17,7 +17,8 @@ It is not a tool. It is not in function calling. It does not touch the system pr
 | Computer control (OpenCU and friends) | same event, tool-name rule | "电脑操控请求" |
 | Turn finished | `turn/end` session event | "任务完成" with session name and turn number |
 | Turn failed / blocked / out of tokens | `turn/end` | "任务未完成" with code and message |
-| Session terminated while a turn was running | `session/disposed` | "会话已终止" |
+| Session destroyed while a turn was running | `session/disposed` | "任务被中断" (only fires on app quit / plugin reload, not on closing a tab) |
+| A control tool actually being invoked | `tool/call` | "电脑操控开始" — OpenCU never reaches DSH approvals (it ships its own), so `tool/call` is the only event-level hook; 5-minute cooldown per session |
 
 Two details that decide whether this is pleasant or noisy:
 
@@ -44,7 +45,7 @@ Add the package to your profile (plugin manager, or by hand):
 
 Then build the native sender once — or let `sink.autoBuild` (default on) do it on the first notification:
 
-    pwsh -NoProfile -File native/build.ps1     # needs .NET SDK 8+
+    pwsh -NoProfile -File native/build.ps1     # needs .NET SDK 10 (targets net10.0-windows)
     nativeinReleaseDshNotificationSink.exe --selftest
 
 ## Configure
@@ -65,11 +66,10 @@ In the profile's `cordis.patch.yml`:
           quietHours: { start: '', end: '', allowHighSeverity: false }
         scope:
           includeChildSessions: false
-          notifyIdleSessionDispose: false
           approvalGraceMs: 1500
         limits: { maxTitleChars: 72, maxBodyChars: 220, queueLimit: 32 }
 
-Rules are an **ordered dispatch table**: the first matching rule owns the notification, and `enabled: false` on it *swallows* the notification instead of falling through to a broader rule. Seven rules ship built in (`computer-control`, `approval`, `turn-completed`, `turn-failed`, `turn-aborted`, `session-end`, `agent-error`); writing your own `rules` replaces the whole table.
+Rules are an **ordered dispatch table**: the first matching rule owns the notification, and `enabled: false` on it *swallows* the notification instead of falling through to a broader rule. Nine rules ship built in (`computer-control`, `approval`, `computer-control-call`, `turn-completed`, `turn-failed`, `turn-aborted`, `session-end`, `session-end-idle`, `agent-error`); writing your own `rules` replaces the whole table. `signal` is one of `approval`, `tool-call`, `turn-end`, `session-end`, `agent-error`; `cooldownMs` (0–3600000) overrides the global per-key interval for that rule.
 
 Placeholders: `{session}` `{project}` `{sessionId}` `{cwd}` `{tool}` `{reason}` `{reasonText}` `{turn}` `{reasonKind}` `{outcomeText}` `{error}` `{time}`.
 
@@ -91,7 +91,7 @@ Four throttle gates run after the rule match: duplicate key, per-key interval, g
 
 ## Limits
 
-Windows only for the sending half (`log` elsewhere). Notification actions are not wired to the DSH UI yet. When the Windows App SDK path fails, the native helper falls back to the legacy `ToastNotificationManager` by design and reports it on stderr and in `/status`.
+Windows only for the sending half (`log` elsewhere). `session/disposed` means "session destroyed" (app quit / plugin reload) — closing a tab does not fire it. A hard kill leaves no `turn/end`, so that turn is never announced; catching it would need a startup compensation sweep. Notifications during shutdown are best effort: the host gets ~5 s, then SIGTERM→SIGKILL after ~10 s. Notification actions are not wired to the DSH UI yet. When the Windows App SDK path fails, the native helper falls back to the legacy `ToastNotificationManager` by design and reports it on stderr and in `/status`.
 
 ## License
 

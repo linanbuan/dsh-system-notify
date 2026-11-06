@@ -1,0 +1,10 @@
+{
+  "id": "dsh-native-sink-alarm",
+  "appName": "DeepSeek Harness",
+  "title": "DSH 提醒（alarm 场景）",
+  "body": "如果你看到这条横幅，说明 Windows App SDK 通知已真实弹出。",
+  "tag": "dsh-alarm",
+  "scenario": "alarm",
+  "urgency": "high",
+  "attribution": "DeepSeek Harness"
+}

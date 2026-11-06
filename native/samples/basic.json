@@ -1,0 +1,12 @@
+{
+  "id": "dsh-native-sink-smoke",
+  "appName": "DeepSeek Harness",
+  "title": "DSH 系统弹窗 · 实测通知",
+  "body": "这条通知由 Windows App SDK 的 AppNotificationManager 发出，用于验证 native 发送端链路。",
+  "tag": "dsh-smoke",
+  "group": "dsh",
+  "scenario": "default",
+  "urgency": "normal",
+  "attribution": "DeepSeek Harness · 原生发送端",
+  "launchArgs": "dsh://notification/dsh-native-sink-smoke"
+}

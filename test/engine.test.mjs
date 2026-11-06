@@ -38,12 +38,13 @@ test('子会话默认不打扰，打开 scope.includeChildSessions 后照常发'
   assert.equal(permissive.decide(signal('approval', { tool: 'pwsh' }, { isChild: true })).action, 'notify')
 })
 
-test('会话在空闲状态结束不打扰；销毁时还有一轮在跑才通知', () => {
+test('会话销毁：running 通知、idle 默认被规则关掉', () => {
   const { engine } = harness({})
-  assert.deepEqual(engine.decide(signal('session-end')), { action: 'skip', reason: 'idle-dispose' })
-  assert.equal(engine.decide(signal('session-end', { wasRunning: 'true' })).action, 'notify')
-  const noisy = harness({ scope: { notifyIdleSessionDispose: true } }).engine
-  assert.equal(noisy.decide(signal('session-end')).action, 'notify')
+  assert.equal(engine.decide(signal('session-end', { reasonKind: 'running', wasRunning: 'true' })).action, 'notify')
+  assert.deepEqual(engine.decide(signal('session-end', { reasonKind: 'idle' })), { action: 'skip', reason: 'rule-disabled' })
+
+  const noisy = harness({ rules: [{ id: 'session-end-idle', enabled: true, signal: 'session-end', match: { reasonKind: ['idle'] }, title: 't', body: 'b' }] }).engine
+  assert.equal(noisy.decide(signal('session-end', { reasonKind: 'idle' })).action, 'notify')
 })
 
 test('没有规则命中 / 规则被停用 / 节流拒绝都各自留下理由', () => {
@@ -77,10 +78,10 @@ test('通知内容来自命中的规则', () => {
 test('统计把放行与各条早退理由分开记', () => {
   const { engine } = harness({})
   engine.decide(signal('approval', { tool: 'pwsh' }))
-  engine.decide(signal('session-end'))
+  engine.decide(signal('session-end', { reasonKind: 'idle' }))
   engine.decide(signal('turn-end', { reasonKind: 'unknown' }))
   const stats = engine.stats()
   assert.equal(stats.notified, 1)
-  assert.equal(stats.skipped['idle-dispose'], 1)
+  assert.equal(stats.skipped['rule-disabled'], 1)
   assert.equal(stats.skipped['no-rule'], 1)
 })

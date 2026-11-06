@@ -21,6 +21,31 @@ test('toolName 是不区分大小写的正则', () => {
   assert.equal(resolveRule(rules, signal('approval', { tool: 'OpenCU_computer' })).id, 'computer-control')
 })
 
+test('电脑操控走 tool/call 规则（默认开启，带 5 分钟冷却）', () => {
+  const config = normalizeConfig({})
+  const rule = config.rules.find((item) => item.id === 'computer-control-call')
+  assert.equal(rule.signal, 'tool-call')
+  assert.equal(rule.enabled, true)
+  assert.equal(rule.cooldownMs, 300000)
+
+  const compiled = compileRules(config.rules)
+  const signal = { kind: 'tool-call', fields: { tool: 'computer_use', reasonKind: '' }, dedupeKey: 'k', throttleKey: 'k', isChild: false }
+  assert.equal(resolveRule(compiled, signal).id, 'computer-control-call')
+
+  const other = { kind: 'tool-call', fields: { tool: 'bash', reasonKind: '' }, dedupeKey: 'k2', throttleKey: 'k2', isChild: false }
+  assert.equal(resolveRule(compiled, other), null)
+})
+
+test('会话销毁有 running / idle 两条规则，后者默认关闭', () => {
+  const rules = compileRules(normalizeConfig({}).rules)
+  const running = { kind: 'session-end', fields: { reasonKind: 'running', turn: '3' }, dedupeKey: 'k', throttleKey: 'k', isChild: false }
+  const idle = { kind: 'session-end', fields: { reasonKind: 'idle' }, dedupeKey: 'k', throttleKey: 'k', isChild: false }
+  assert.equal(resolveRule(rules, running).id, 'session-end')
+  assert.equal(resolveRule(rules, running).enabled, true)
+  assert.equal(resolveRule(rules, idle).id, 'session-end-idle')
+  assert.equal(resolveRule(rules, idle).enabled, false)
+})
+
 test('turn-end 按 reasonKind 分派到完成 / 未完成 / 中断', () => {
   const rules = compileRules(normalizeConfig({}).rules)
   assert.equal(resolveRule(rules, signal('turn-end', { reasonKind: 'completed' })).id, 'turn-completed')

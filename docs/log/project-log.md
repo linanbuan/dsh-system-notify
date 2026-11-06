@@ -47,7 +47,8 @@
 1. **无法读取 checkout 目录**：DSH 打包在 `app.asar` 里，按目录读不到源码。做法：写脚本解析 asar 头，在头部缓冲里定位首个 `{` 后取得完整文件索引，再按包抽取需要的模块。据此确认了事件名、`turn/end` 的 reason 取值、`session/header` 字段与审批服务的事件载荷。
 2. **热路径开销**：`session/event` 每秒数十上百条。`signals.js` 里加了一张 `WATCHED` 表，不在表内的事件在任何分配之前返回。
 3. **测试时序**：授权延迟是定时器，早期用例按固定等待写，`settle(ms)` 一度忽略参数导致误判；已改为可传参并对边界用例拉开时序。
-4. **原生助手尚不存在时的行为**：`sink.autoBuild` 优先跑 `native/build.ps1`，脚本缺失时退到 `dotnet build native/*.csproj -c Release`；两条都不可用则 `HELPER_MISSING` 并降级到 `log`。
+4. **构建脚本在 PowerShell 5.1 下解析失败**：插件最初用 `powershell.exe` 调 `native/build.ps1`，报 `function Resolve-DotNet … 缺少结束符 '}'`。原因是 5.1 按系统 ANSI 代码页解码无 BOM 的 UTF-8 脚本，中文注释把结构打乱——这条错看起来像语法错，其实是编码错。解决：`lib/native.js` 里先探测 `pwsh`（PowerShell 7）再退回 5.1，并把这一条写进 README 排障；同时请原生侧给脚本补 UTF-8 BOM。冷构建复测：miss → build.ps1(pwsh) → 找到 exe → 真实弹出通知（`via=winappsdk`），全程 4.3 s（NuGet 缓存已热）。
+5. **原生助手尚不存在时的行为**：`sink.autoBuild` 优先跑 `native/build.ps1`，脚本缺失时退到 `dotnet build native/*.csproj -c Release`；两条都不可用则 `HELPER_MISSING` 并降级到 `log`。
 
 ### 验证
 
@@ -57,6 +58,39 @@
 
 ### 遗留与风险
 
+- 电脑操控是否走 DSH 审批链路尚未由运行时调研确认，因此额外提供 **`tool/call` 备用检测点**（规则 `computer-control-call`，默认关闭）：若操控类工具用的是自己的授权面板，打开这条即可，代价是与审批那条各弹一次。调研结论到位后再决定默认值；
 - 通知按钮（允许/拒绝）未接回 DSH 会话；原生端支持 `actions`，插件暂不发；
 - 非 Windows 平台只有 `log` 发送端；
 - 构建产物 `native/bin/` 不入库，用户首次使用需构建（或依赖 autoBuild）。
+
+## 第 2 轮 · 按运行时调研修正检测语义
+
+### 依据
+
+运行时检测点调研（`docs/research/runtime-hooks.md`，966 行，结论逐条带 `文件:行号`）给出五条会改变实现的结论：
+
+1. `approval/asked` 在审批策略为 never 时**照样写入**（asked 在决策前 append，never 的拒绝发生在 `decide()` 内部），前提是 turn 已打开且确实有人调用 `ctx.approval.request`；
+2. `turn/end` 活体只产生 5 种 reason（completed / max-tokens / error / aborted / blocked）；`interrupted`、`forked` 是合成收尾，**永远不经过** `session/event`，不要为它们写规则；
+3. `session/disposed` **不等于**关会话标签/归档/子会话结束，只在关主窗口（≈退出程序）与插件重载时成批到达；
+4. 电脑操控（OpenCU / `computer_use`）**不经过** DSH 审批，自带 `app-approvals.mjs`，源码对 `ctx.approval` 零引用——只看审批事件永远抓不到它；
+5. 事件回调里**不能** `session.append`（同会话重入会抛错），不能同步阻塞（emit 在 commit 同步路径上）；抛异常只被 contain 成一条 warn。
+
+### 改动
+
+- 新增信号 `tool-call`（`session/event` 的 `tool/call`，载荷 `{turn,step,callId,name,arguments}`），默认只在有启用的 `tool-call` 规则时才造对象；
+- `computer-control-call` 规则改为**默认开启**（这才是电脑操控的真正检测点），并引入**规则级冷却** `rules[].cooldownMs`（默认 300000），由 `Throttle.check({ intervalMs })` 覆盖全局最小间隔；
+- `session-end` 拆成两条：`session-end`（`reasonKind: running`，默认开，文案"任务被中断"）与 `session-end-idle`（`reasonKind: idle`，默认关），并移除 `scope.notifyIdleSessionDispose`——"要不要打扰"只留规则表一处；
+- `lib/engine.js` 去掉 `idle-dispose` 早退，判定顺序简化为 enabled → child-session → no-rule → rule-disabled → throttle → notify；
+- 会话销毁信号的节流桶从全局 `session` 改为 `session:<id>`，避免多会话同时销毁时互相挤占（本来也只会弹一条）。
+
+### 验证
+
+- `node --test "test/*.test.mjs"`：72 条用例全通过；
+- 真 cordis 上下文里连发 3 次 `computer_use` 的 `tool/call`：只产生 1 条"电脑操控开始"（冷却生效），同会话的 `bash` 调用产生 0 条；
+- 端到端：真 cordis + windows sink 触发一次授权事件，Windows 通知中心里拿到 `tag=approval`、`scenario=urgent` 的那条，正文为渲染后的 "pwsh 需要授权：… · 端到端联调"。
+
+### 遗留与风险
+
+- 硬杀/崩溃路径没有 `turn/end`，要兜住只能做启动补偿自检（遍历会话找末尾未闭合的 turn）；
+- 退出路径（`session/disposed` 成批到达，宿主预算 5 s）上的通知是尽力而为；
+- 自定义 `rules` 会整体替换内置表（含新增的 `computer-control-call`），文档已注明。
