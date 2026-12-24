@@ -31,7 +31,8 @@ function createContext() {
       warn: (message) => logs.push(['warn', message]),
       error: (message) => logs.push(['error', message]),
     },
-    on(event, handler) {
+    on(event, handler, options) {
+      assert.deepEqual(options, { global: true }, '宿主通知监听所有会话作用域')
       const list = listeners.get(event) ?? []
       list.push(handler)
       listeners.set(event, list)

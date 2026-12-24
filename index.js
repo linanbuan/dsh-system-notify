@@ -246,35 +246,17 @@ export function apply(ctx, rawConfig) {
     dispatch(signal)
   }
 
-  ctx.effect(
-    () =>
-      ctx.on('session/event', (session, event) => {
-        contain(logger, 'session/event', () => {
-          onSessionEvent(session, event)
-        })
-      }),
-    'dsh-system-notify: session events',
-  )
-
-  ctx.effect(
-    () =>
-      ctx.on('session/disposed', (session) => {
-        contain(logger, 'session/disposed', () => {
-          dispatch(book.observeDisposed(session))
-        })
-      }),
-    'dsh-system-notify: session disposed',
-  )
-
-  ctx.effect(
-    () =>
-      ctx.on('agent/error', (payload) => {
-        contain(logger, 'agent/error', () => {
-          dispatch(book.observeAgentError(payload))
-        })
-      }),
-    'dsh-system-notify: agent errors',
-  )
+  // 在宿主层订阅所有会话。子会话的静默规则仍由信号层统一判定。
+  const listeners = {
+    'session/event': onSessionEvent,
+    'session/disposed': session => dispatch(book.observeDisposed(session)),
+    'agent/error': payload => dispatch(book.observeAgentError(payload)),
+  }
+  for (const [event, handle] of Object.entries(listeners)) {
+    ctx.on(event, (...args) => {
+      if (!closed) contain(logger, event, () => handle(...args))
+    }, { global: true })
+  }
 
   // 卸载/重启时收尾：先把已排队的发完，再关掉入口。发不完就记一笔，不阻塞卸载。
   ctx.effect(

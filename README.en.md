@@ -1,5 +1,10 @@
 # System notification · dsh-system-notify
 
+**1.1.0 · DeepSeek Harness 0.4.0-alpha.1**
+
+Cordis delivers events from all session scopes. The notification rules still filter child sessions and duplicates. Unloading releases the listeners.
+
+
 DeepSeek Harness stays silent: it never tells you that a session wants authorization, that an agent wants to take over your computer, that a turn finished, or that a turn died. This plugin watches the **agent runtime** and raises a **Windows App SDK** toast for each of those.
 
 It is not a tool. It is not in function calling. It does not touch the system prompt. The model can stay completely silent — the notifications still fire.

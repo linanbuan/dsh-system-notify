@@ -141,3 +141,9 @@
 - 不推送：\`.local/\`（asar 提取物、cordis 校验目录、profile 备份）、\`native/bin\` 与 \`native/obj\`（构建产物）、以及本机的 AI 工作指南。最后这个此前是被跟踪的，本轮用 \`git filter-branch\` 从**全部历史**里移除，并把文件名写进 \`.gitignore\`，本地文件原样保留。
 - 公开前清理：测试夹具里的本机演示路径换成中性路径；原生文档里一处由 exe 路径派生的 AUMID 片段改成占位形态；英文 README 补齐已知限制并把用例数从 68 改成 72；\`package.json\` 补 \`repository\` / \`homepage\` / \`bugs\`。
 - 验证：\`git log --all -- AGENTS\` 为空；远端 tree 共 56 个 blob，无 \`.local\` / \`bin\` / \`obj\` / \`.env\` / \`.bak\`；仓库页返回 200、README 正常渲染、License 被识别为 MIT；所有 markdown 相对链接都能解析。
+
+## 2026-12-24 · 1.1.0 适配 DSH 0.4.0-alpha.1
+
+插件通过 Cordis 的全局事件订阅监听会话事件、会话关闭和智能体错误。通知规则仍负责过滤子会话和重复消息，卸载会释放监听器。
+
+72 项测试通过，包含实际 Cordis 加载、事件及卸载。已验证诊断路由，未向桌面发送测试通知。
