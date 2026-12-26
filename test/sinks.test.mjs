@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createLogSink, createNoneSink, createSink, createWindowsSink } from '../lib/sinks.js'
-import { findHelpers, parseLastJsonLine, toPayload } from '../lib/native.js'
+import { findHelpers, NativeHelper, parseLastJsonLine, toPayload } from '../lib/native.js'
 import { normalizeConfig } from '../lib/config.js'
 
 /** 收集日志的假 logger。 */
@@ -48,10 +48,10 @@ test('windows sink 在助手缺失且不自动构建时失败，并被降级到 
   const config = normalizeConfig({ sink: { provider: 'windows', autoBuild: false, fallbackProvider: 'log' } })
   const sink = createSink({ rootDir: root, config, logger })
   const result = await sink.send(notification)
-  assert.equal(result.ok, true, '降级后的结果应当是成功的')
-  assert.equal(result.code, 'LOGGED')
+  assert.equal(result.ok, false, '日志兜底不能计为发送成功')
+  assert.equal(result.code, 'HELPER_MISSING')
   assert.equal(result.degraded, true)
-  assert.equal(result.primaryFailure.code, 'HELPER_MISSING')
+  assert.equal(result.fallbackCode, 'LOGGED')
   assert.ok(logger.lines.some(([, message]) => message.includes('改用 log 发送端')))
   assert.equal(sink.status().degraded, true)
 })
@@ -101,4 +101,42 @@ test('sink.status 带上发送端细节，便于诊断路由', () => {
   assert.equal(status.provider, 'windows')
   assert.equal(status.helper.located, null)
   assert.equal(status.helper.autoBuild, false)
+})
+
+test('助手暂时超时，下一次主动恢复，诊断仍保留上次失败原因', async (t) => {
+  let attempts = 0
+  t.mock.method(NativeHelper.prototype, 'send', async () => ++attempts === 1
+    ? { ok: false, code: 'TIMEOUT' }
+    : { ok: true, code: 'OK', via: 'topmost' })
+  const sink = createSink({ rootDir: '.', config: normalizeConfig({}), logger: loggerOf() })
+  assert.equal((await sink.send(notification)).fallbackCode, 'LOGGED')
+  assert.equal((await sink.send(notification)).via, 'topmost')
+  assert.equal(sink.status().degraded, false)
+  assert.equal(sink.status().lastFailure.code, 'TIMEOUT')
+  assert.equal(sink.status().lastResult.ok, true)
+  assert.equal(attempts, 2)
+})
+
+test('置顶默认启用，可以关闭，每次独立分配 Windows 历史标记', () => {
+  const payload = toPayload(notification, normalizeConfig({}).sink)
+  assert.equal(payload.topmost, true)
+  const next = toPayload({ ...notification, id: 'a1234567-0123-4256-9123-333344445555' },
+    normalizeConfig({ sink: { topmost: false } }).sink)
+  assert.equal(next.topmost, false)
+  assert.equal(next.tag.length, 16)
+  assert.notEqual(next.tag, payload.tag)
+})
+
+test('授权在等待卡片位置时已处理，不会再启动助手', async () => {
+  const helper = new NativeHelper({ rootDir: '.', sinkConfig: normalizeConfig({}).sink })
+  helper.ensure = async () => 'not-a-real-executable'
+  let free
+  const slot = new Promise(resolve => { free = resolve })
+  helper.slots = new Map([[0, slot], [1, slot], [2, slot]])
+  const controller = new AbortController()
+  const waiting = helper.send(notification, controller.signal)
+  await new Promise(resolve => setImmediate(resolve))
+  controller.abort()
+  free()
+  assert.equal((await waiting).code, 'CANCELLED')
 })

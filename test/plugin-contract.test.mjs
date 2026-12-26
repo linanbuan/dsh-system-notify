@@ -300,3 +300,78 @@ test('卸载时清空未发送队列', async () => {
   await settle()
   assert.ok(true)
 })
+
+async function statusOf(harness) {
+  const response = await harness.routes.find(route => route.path.endsWith('/status')).fetch()
+  return response.json()
+}
+
+test('相邻的独立授权和轮次都要送达，日志兜底和弹窗分开统计', async () => {
+  const harness = createContext()
+  apply(harness.ctx, { sink: { provider: 'log' }, scope: { approvalGraceMs: 0 } })
+  const s = session()
+  for (const id of ['one', 'two']) {
+    harness.emit('session/event', s, { type: 'approval/asked', data: { id, toolName: 'pwsh' } })
+  }
+  await settle()
+  for (const turn of [1, 2, 2]) {
+    harness.emit('session/event', s, { type: 'turn/end', data: { turn, reason: { kind: 'completed' } } })
+  }
+  await settle()
+  const { counters } = await statusOf(harness)
+  assert.equal(counters.logged, 4)
+  assert.equal(counters.sent, 0)
+  assert.equal(counters.skipped.duplicate, 1)
+  harness.teardown()
+})
+
+test('已处理、已结束、已销毁的授权都不会迟到，后续任务正常提醒', async () => {
+  const harness = createContext()
+  apply(harness.ctx, { sink: { provider: 'log' }, scope: { approvalGraceMs: 0 } })
+  for (const id of ['settled', 'ended', 'disposed']) {
+    const s = session(id)
+    harness.emit('session/event', s, { type: 'approval/asked', data: { id } })
+    if (id === 'settled') harness.emit('session/event', s, { type: 'approval/decided', data: { id } })
+    if (id === 'ended') harness.emit('session/event', s, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+    if (id === 'disposed') harness.emit('session/disposed', s)
+  }
+  await settle()
+  const status = await statusOf(harness)
+  assert.equal(status.counters.cancelled, 3)
+  assert.equal(status.counters.logged, 1)
+  assert.equal(status.lastSent.ruleId, 'turn-completed')
+  assert.equal(status.pendingApprovals, 0)
+  harness.teardown()
+})
+
+test('助手失败时告警可见，日志成功仍计为弹窗失败', async (t) => {
+  const { NativeHelper } = await import('../lib/native.js')
+  t.mock.method(NativeHelper.prototype, 'send', async () => ({ ok: false, code: 'TIMEOUT' }))
+  const harness = createContext()
+  apply(harness.ctx, {})
+  harness.emit('session/event', session(), { type: 'turn/end', data: { turn: 3, reason: { kind: 'completed' } } })
+  await settle()
+  const { counters, lastSent } = await statusOf(harness)
+  assert.equal(counters.failed, 1)
+  assert.equal(counters.sent, 0)
+  assert.equal(counters.logged, 1)
+  assert.equal(lastSent.code, 'TIMEOUT')
+  harness.teardown()
+})
+
+test('紧急提醒优先于普通完成，队列满时也不会被普通提醒挤掉', async () => {
+  const harness = createContext()
+  apply(harness.ctx, { sink: { provider: 'log' }, limits: { queueLimit: 2 } })
+  const end = (turn, kind) => harness.emit('session/event', session(String(turn)),
+    { type: 'turn/end', data: { turn, reason: { kind } } })
+  end(1, 'completed')
+  end(2, 'error')
+  end(3, 'completed')
+  await settle()
+  const sent = harness.messages().filter(line => line.includes('log sink'))
+  assert.equal(sent.length, 2)
+  assert.ok(sent[0].includes('任务未完成'))
+  assert.ok(sent[1].includes('第 3 轮已结束'))
+  assert.equal((await statusOf(harness)).counters.dropped, 1)
+  harness.teardown()
+})

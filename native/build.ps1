@@ -51,7 +51,7 @@ function Resolve-DotNet {
     $cmd = Get-Command dotnet -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }
 
-    throw '找不到 dotnet。请安装 .NET SDK 8.0 或更高版本（https://dotnet.microsoft.com/download）。'
+    throw '找不到 dotnet。请安装 .NET SDK 10.0 或更高版本（https://dotnet.microsoft.com/download）。'
 }
 
 $dotnet = Resolve-DotNet

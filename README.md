@@ -1,13 +1,13 @@
 # 系统弹窗 · dsh-system-notify
 
-**1.1.0 · DeepSeek Harness 0.4.0-alpha.1**
+**1.2.0 · DeepSeek Harness 0.4.0-alpha.1**
 
 插件通过 Cordis 的全局事件订阅监听会话事件、会话关闭和智能体错误。通知规则仍负责过滤子会话和重复消息，卸载会释放监听器。
 
 
 DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑、任务跑完了、任务挂掉了、会话被终止了——统统没有声音、没有弹窗，全靠你盯着那个窗口。
 
-这个插件补上这一环：在 **agent 运行时**盯着这些状态变化，用 **Windows App SDK** 弹出系统通知。它不是工具、不进 function calling、不改 system prompt——模型什么都不输出，通知照样会来。
+插件监听 DSH 的运行时事件，默认用 Windows 置顶卡片提醒，不切换前台应用。可以在配置中改回系统横幅。
 
 - 包名：`@local/dsh-system-notify`
 - 类型：宿主插件（没有客户端半边）
@@ -84,7 +84,9 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
     │ pwsh 需要授权：danger-full-access · 迁移脚本 │
     └─────────────────────────────────────────┘
 
-紧急程度映射到 Windows 的通知场景与提示音：授权/失败类用 `urgent`（`Scenario.Urgent`），完成类用 `default`。
+默认在前台窗口所在屏幕的工作区右下角显示，点击卡片即关闭，不会操作会话或批准请求。普通提醒停留 8 秒，高优先级提醒停留 14 秒。最多同时显示三张，后续等待空位，授权和失败优先。已处理的授权或已结束的轮次不再等待弹出授权卡片。
+
+置顶提醒独立于 Windows 横幅和勿扰设置，仍遵守插件的开关、静音时段和限流。屏幕共享时请留意通知中的会话标题和授权原因。若希望由 Windows 控制横幅与声音，把 `sink.topmost` 设为 `false`。系统安全桌面、独占全屏和其他置顶窗口可能遮挡卡片。
 
 ## 安装
 
@@ -113,7 +115,7 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
 
 ### 首次使用：编译原生助手
 
-通知真正的发送端是 `native/` 下的 Windows App SDK 小助手（Node 自己弹不出系统通知）。有两种情况：
+插件调用原生助手显示置顶卡片，并尝试在 Windows 通知中心静默留档。置顶窗口创建失败时，助手回退到系统横幅。
 
 - **自动**：`sink.autoBuild` 默认开启。第一次要发通知时，插件会自己跑 `native/build.ps1`（没有这个脚本就退到 `dotnet build native/*.csproj -c Release`），构建期间的通知会排队等它；
 - **手动**：自己先编一次，之后启动零延迟：
@@ -135,16 +137,17 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
 
         sink:
           provider: windows          # windows | log | none
+          topmost: true              # false 使用 Windows 系统横幅
           helperPath: ''             # 留空＝自动在 native/bin 下找
           appName: DeepSeek Harness
           appIconPath: ''            # 留空＝用 native/assets 里的图标
           timeoutMs: 5000
           autoBuild: true
-          fallbackProvider: log      # windows 发送失败后降级到哪
+          fallbackProvider: log      # 只兜底本次，下一条重试主发送端
 
         throttle:
           dedupeWindowMs: 8000       # 同一件事的重复通知窗口
-          minIntervalMs: 1000        # 同一类事件的最小间隔
+          minIntervalMs: 1000        # 授权按请求、任务结束按轮次，显式 cooldownMs 仍按会话
           maxPerMinute: 15           # 全局每分钟上限
           quietHours:
             start: ''                # 'HH:mm'，留空＝不启用
@@ -198,7 +201,7 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
               toolName: 'bash|pwsh'     # 可选，正则
             title: '要你点头'
             body: '{tool} 在等授权{reasonText} · {session}'
-            tag: approval               # tag 最长 16 字符（Windows 限制）
+            tag: approval               # 规则标记。宿主发送时单独生成历史标记
             urgency: high               # low | normal | high
             scenario: urgent            # default | urgent | reminder | alarm
 
@@ -232,13 +235,13 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
     # 配置摘要、规则表、节流统计、发送端状态、最近一次发送结果
     curl -X POST http://127.0.0.1:<端口>/api/system-notify/status
 
-    # 立刻发一条测试通知（绕过节流，用来验证 Windows App SDK 链路）
+    # 立刻发一条测试通知，绕过节流
     curl -X POST http://127.0.0.1:<端口>/api/system-notify/test -d "{}"
 
     # 清空节流状态
     curl -X POST http://127.0.0.1:<端口>/api/system-notify/throttle/reset
 
-`/status` 里最该先看的两处：`sink.detail.helper.located`（有没有找到原生助手）与 `counters.skipped`（到底是被关掉了、被节流压掉了，还是没有规则命中）。
+查看 `/status` 的 `sink.detail.helper` 可确认助手位置、置顶设置和已占位置数。查看 `counters.skipped` 可区分子会话、规则和节流。计数中 `topmost` 代表已显示的卡片，`submitted` 代表已提交的系统通知，`sent` 为两者之和。日志和静默分别记为 `logged` 与 `muted`，写日志不会抵消发送失败。主发送端失败后，`sink.lastFailure` 保留最近的错误码，下一条会重新尝试。
 
 ## 排障
 
@@ -246,7 +249,7 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
 
 1. 看 `/api/system-notify/status` 的 `sink.detail.helper`：`located: null` 说明原生助手没构建成功，`lastError` 里会写原因；
 2. 看 `counters.skipped`：`child-session` 表示全是子会话（打开 `scope.includeChildSessions`），`rule-disabled` 表示规则被你关掉了；
-3. 看 Windows 设置 → 通知：`DeepSeek Harness` 这一项是不是被关掉了。
+3. 使用系统横幅时检查 Windows 通知设置。置顶模式请检查 `topmost`、`activeSlots`、`queued` 和 `lastSent.via`。
 
 **弹是弹了，但显示的是 PowerShell 的图标/名字**
 
@@ -254,7 +257,7 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
 
 **构建失败**
 
-`dotnet --list-sdks` 要有 .NET SDK 10（原生侧目标是 `net10.0-windows10.0.19041.0`）或更新版本，`nuget.org` 要可达。失败信息会以一条 `系统弹窗：构建失败（退出码 …）` 出现在 DSH 日志里，修好之后重启 DSH，或先手动跑一次 `native/build.ps1`。
+`dotnet --list-sdks` 要有 .NET SDK 10（原生侧目标是 `net10.0-windows10.0.19041.0`）或更新版本，`nuget.org` 要可达。失败信息会以一条 `系统弹窗：构建失败（退出码 …）` 出现在 DSH 日志里，构建失败后等待 30 秒，下一条通知可触发重试。也可以手动运行 `native/build.ps1`。
 
 插件调用 `native/build.ps1` 时**优先用 pwsh**（PowerShell 7）。原因：Windows PowerShell 5.1 会按系统 ANSI 代码页解码无 BOM 的 UTF-8 脚本，脚本里的中文注释会让它误报"缺少结束符 `}`"——这条错看起来像语法错，其实是编码错。没有 pwsh 时插件会退回 5.1 并在日志里提示。
 
@@ -271,11 +274,11 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
 ## 已知限制
 
 - 只有 Windows 有发送端。其他平台 `sink.provider` 会退到 `log`（只写日志），检测与节流照常工作；
-- 通知里的按钮点了**不会有任何回调**：原生助手是"一次调用一个进程"，`Show()` 之后进程即退出，没人监听 `NotificationInvoked`。插件因此不发按钮（发了会让人误以为点了有用）；
-- 原生助手是 framework-dependent 的，**运行需要 .NET 10 运行时**（装了 SDK 10 的构建机自带）；另一台只部署不构建的机器上，要么装运行时，要么改成 self-contained 发布；
-- 同 `tag` 的通知**不会互相替换**，每条都是通知中心里的独立条目（Windows App SDK 不自动替换）；
-- 单次发送约 0.5 秒（每次都要重新 `Register()`），所以通知是串行队列而不是并发；队列上限 32 条，超了丢最旧的；
-- Windows App SDK 路径失败时，原生助手会按设计降级到旧版 `ToastNotificationManager`（按钮、urgency 等特性可能不完全生效），降级信息写在 stderr 与 `/status` 里；
+- 卡片仅支持点击关闭，系统通知也没有授权操作按钮。
+- 原生助手需要 .NET 10 Desktop Runtime（x64），构建需要 .NET SDK 10。
+- 宿主按每条通知的唯一 ID 生成至多 16 字符的 Windows 标记。直接调用助手时可自行传入 `tag`。
+- 队列默认最多等待 32 条，满时优先保留高优先级提醒。同级丢弃最旧的一条。
+- 通知中心留档失败不会重复弹出窗口。助手在 Windows App SDK 失败时尝试旧版通知接口。
 - **`session/disposed` 的真实语义**：关会话标签、归档会话、子会话结束都**不**触发它；它只在关主窗口（≈退出程序）与插件重载时成批到达。所以 `session-end` 的文案是"第 N 轮没有跑完（会话已销毁）"，而不是"你关掉了会话"；空闲销毁由默认关闭的 `session-end-idle` 负责，否则每次退出都会抖一串。
 - **硬杀/崩溃没有 `turn/end`**：进程被 SIGKILL 或崩溃时，那一轮不会写 `turn/end`，也就不会通知。要兜住只能在下次启动做补偿自检（遍历会话找末尾未闭合的 `turn/start`），当前版本没做。
 - **退出路径上的通知是尽力而为**：宿主关停预算约 5 秒，桌面主进程最多再等 10 秒就 SIGTERM→SIGKILL，插件在插件卸载时会放弃还没发出的队列（并留一条警告）。
@@ -284,13 +287,13 @@ DSH 现在**不会**提醒你任何事：会话要授权、要操控你的电脑
 
     node --test "test/*.test.mjs"
 
-72 条用例，覆盖配置归一化、信号翻译、规则优先级、节流（含跨零点静音）、文案渲染、判定顺序、发送端降级、插件契约（含"不许碰 ctx.tool / ctx.systemPrompt"的 Proxy 断言），以及一组**真 cordis 上下文**的冒烟测试（装得上、收得到事件、卸载后不再发）。
+79 条用例覆盖事件、规则、节流、队列、取消、发送恢复、诊断和 Cordis 集成。
 
 那组真 cordis 测试在裸仓库里会跳过（解析不到 `@deepseek-ai/cordis`）。想强制运行，把 `DSH_CORDIS_PATH` 指到一个能解析依赖的 cordis 目录即可。
 
 除了单测，这几条是**真的跑过**的：
 
-- 真 cordis 上下文 + windows 发送端：触发一次授权事件，Windows 通知中心里出现 `tag=approval`、`scenario=urgent`、正文为渲染结果的条目（`--history` 可查）；
+- 在隔离的 DSH 0.4 宿主测试真实 Windows 发送端，并检查窗口置顶、焦点、卡片位置和自动关闭。
 - 冷构建：删掉 `native/bin` 后由插件自己 `autoBuild`（走 `native/build.ps1`）→ 找到 exe → 真实发出通知，全程约 4 秒（NuGet 缓存已热）；
 - 突发压力：一轮里 20 次工具调用（含 6 次 `computer_use`）+ 5 次并发授权请求，最终只弹 2 条（冷却与节流按预期生效）。
 

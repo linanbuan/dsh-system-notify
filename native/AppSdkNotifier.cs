@@ -7,7 +7,7 @@ namespace Dsh.NativeSink;
 /// </summary>
 internal static class AppSdkNotifier
 {
-    public static uint Show(NotificationRequest request)
+    public static uint Show(NotificationRequest request, bool silent)
     {
         // 关键顺序：AUMID 必须在第一次触碰 AppNotificationManager.Default 之前设置。
         // 否则运行时会把 AUMID 固化成"由 exe 路径派生"的默认值，宿主注册表里我们自己的
@@ -41,7 +41,7 @@ internal static class AppSdkNotifier
                 $"通知被系统关闭：AppNotificationManager.Setting == {setting}（请在 设置 > 系统 > 通知 中允许本应用）");
         }
 
-        var payload = ToastXml.Build(request);
+        var payload = ToastXml.Build(request, silent);
 
         AppNotification notification;
         try
@@ -53,6 +53,7 @@ internal static class AppSdkNotifier
             throw new SinkException(ErrorCodes.ShowFailed, "toast payload 被判定为非法: " + Describe(ex), ex);
         }
 
+        if (silent) notification.SuppressDisplay = true;
         if (request.Tag is not null)
         {
             notification.Tag = request.Tag;

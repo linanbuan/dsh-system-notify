@@ -11,7 +11,7 @@ namespace Dsh.NativeSink;
 /// </summary>
 internal static class ToastXml
 {
-    public static string Build(NotificationRequest request)
+    public static string Build(NotificationRequest request, bool silent)
     {
         var toast = new XElement("toast");
 
@@ -20,7 +20,7 @@ internal static class ToastXml
             toast.SetAttributeValue("launch", request.LaunchArgs);
         }
 
-        var scenario = ScenarioAttribute(request.Scenario);
+        var scenario = silent ? null : ScenarioAttribute(request.Scenario);
         if (scenario is not null)
         {
             toast.SetAttributeValue("scenario", scenario);
@@ -64,7 +64,7 @@ internal static class ToastXml
             toast.Add(actions);
         }
 
-        switch (request.Urgency)
+        switch (silent ? ToastUrgency.Low : request.Urgency)
         {
             case ToastUrgency.Low:
                 toast.Add(new XElement("audio", new XAttribute("silent", "true")));

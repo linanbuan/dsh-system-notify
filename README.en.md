@@ -1,11 +1,11 @@
 # System notification · dsh-system-notify
 
-**1.1.0 · DeepSeek Harness 0.4.0-alpha.1**
+**1.2.0 · DeepSeek Harness 0.4.0-alpha.1**
 
 Cordis delivers events from all session scopes. The notification rules still filter child sessions and duplicates. Unloading releases the listeners.
 
 
-DeepSeek Harness stays silent: it never tells you that a session wants authorization, that an agent wants to take over your computer, that a turn finished, or that a turn died. This plugin watches the **agent runtime** and raises a **Windows App SDK** toast for each of those.
+DSH events trigger non-activating topmost cards on Windows. Up to three cards stack on the foreground monitor for 8 seconds, or 14 seconds for high priority. Click to dismiss. No permission is granted. The helper tries to write a silent copy to Notification Center.
 
 It is not a tool. It is not in function calling. It does not touch the system prompt. The model can stay completely silent — the notifications still fire.
 
@@ -51,7 +51,7 @@ Add the package to your profile (plugin manager, or by hand):
 Then build the native sender once — or let `sink.autoBuild` (default on) do it on the first notification:
 
     pwsh -NoProfile -File native/build.ps1     # needs .NET SDK 10 (targets net10.0-windows)
-    nativeinReleaseDshNotificationSink.exe --selftest
+    native/bin/Release/DshNotificationSink.exe --selftest
 
 ## Configure
 
@@ -62,6 +62,7 @@ In the profile's `cordis.patch.yml`:
         enabled: true
         sink:
           provider: windows          # windows | log | none
+          topmost: true              # false uses system banners
           autoBuild: true
           fallbackProvider: log
         throttle:
@@ -83,16 +84,16 @@ Four throttle gates run after the rule match: duplicate key, per-key interval, g
 ## Diagnostics
 
     POST /api/system-notify/status           config, rules, throttle and sink state
-    POST /api/system-notify/test             send one toast now (bypasses throttle)
+    POST /api/system-notify/test             send a test notification (bypass throttle)
     POST /api/system-notify/throttle/reset   clear throttle state
 
-`/status` reports `sink.detail.helper.located` (did we find the native sender) and `counters.skipped` (disabled, throttled, or no rule matched).
+`/status` distinguishes visible cards (`topmost`), submitted system notifications (`submitted`), log output (`logged`) and failures (`failed`). Each failure falls back for that event alone. The next notification retries the primary sender. Check `sink.lastFailure` and `counters.skipped`.
 
 ## Tests
 
     node --test "test/*.test.mjs"
 
-72 cases: config normalization, signal translation, rule priority, throttling (including quiet hours across midnight), formatting, decision order, sink fallback, the plugin contract, and a smoke suite against a **real cordis Context** (mounts, receives `session/event`, goes silent after dispose). The cordis suite skips in a bare checkout; set `DSH_CORDIS_PATH` to force it.
+79 tests cover event handling, configuration, throttling, scheduling, cancellation, sender recovery, diagnostics and Cordis integration.
 
 ## Limits
 
@@ -102,12 +103,11 @@ Four throttle gates run after the rule match: duplicate key, per-key interval, g
 - Notifications during shutdown are best effort: the host gets ~5 s, then SIGTERM→SIGKILL after ~10 s.
 - Computer control does **not** go through DSH approvals, so it is detected on `tool/call` (default on, 5 minute per-rule cooldown) rather than on `approval/asked`.
 - Notification **buttons do nothing**: the native helper is one process per call, so nothing is listening for `NotificationInvoked` after `Show()`. The plugin therefore sends no `actions`.
-- One send costs ~0.5 s (`Register()` plus cross-process RPC per call), so notifications are queued, not fired concurrently.
-- The native helper is framework-dependent: it needs the .NET 10 runtime, and only x64 is tested.
-- Toasts on the same `tag` do not replace each other; each one becomes its own Notification Center entry.
-- Whether a banner is rendered at all is up to Windows: Do Not Disturb, full-screen apps and per-app toggles can suppress it. The helper only guarantees the notification was accepted by the platform (`--history` proves it).
-- No screenshot is shipped: the capture runs taken during development had a full-screen app in the foreground, so Windows suppressed the banners and only delivered them to the Notification Center. `native/scripts/capture-evidence.ps1` reproduces it on a quiet desktop.
-- When the Windows App SDK path fails, the native helper falls back to the legacy `ToastNotificationManager` by design and reports it on stderr and in `/status`.
+- High-priority notifications go first in the bounded queue. Distinct approvals and turns have independent interval keys unless a rule specifies a cooldown.
+- The helper needs .NET 10 Desktop Runtime (x64).
+- Each host notification gets a unique Windows history tag.
+- Topmost cards follow plugin quiet hours independently of Windows Do Not Disturb. Secure desktops, exclusive fullscreen apps or other topmost windows can cover them. Disable topmost mode for Windows-managed banners and sounds.
+- Failure to show a card triggers a system banner attempt. If the Windows App SDK fails, the helper tries the legacy API. A failed history write never triggers a second banner.
 
 ## License
 

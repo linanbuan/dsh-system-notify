@@ -13,9 +13,9 @@ namespace Dsh.NativeSink;
 /// </summary>
 internal static class LegacyToaster
 {
-    public static uint Show(NotificationRequest request)
+    public static uint Show(NotificationRequest request, bool silent)
     {
-        var payload = ToastXml.Build(request);
+        var payload = ToastXml.Build(request, silent);
         var document = new XmlDocument();
         try
         {
@@ -36,6 +36,7 @@ internal static class LegacyToaster
             throw new SinkException(ErrorCodes.LegacyFallbackFailed, "创建 ToastNotification 失败: " + AppSdkNotifier.Describe(ex), ex);
         }
 
+        if (silent) toast.SuppressPopup = true;
         if (request.Tag is not null)
         {
             toast.Tag = request.Tag;

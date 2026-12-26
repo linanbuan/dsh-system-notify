@@ -9,6 +9,7 @@ internal static class Program
     private static readonly Stopwatch Clock = Stopwatch.StartNew();
     private static DateTime? _processStart;
 
+    [STAThread]
     private static async Task<int> Main(string[] args)
     {
         JsonOut.ConfigureConsole();
@@ -78,6 +79,29 @@ internal static class Program
         var json = ReadRequestText(tokens);
         var request = NotificationRequest.Parse(json);
 
+        if (request.Topmost)
+        {
+            using var card = TopmostCard.TryShow(request);
+            if (card is not null)
+            {
+                // 确认窗口已出现即可放行下一条。通知中心写入独立完成，失败也不重复弹出。
+                JsonOut.WriteOk(0, request.Aumid, ElapsedMs(), "topmost");
+                var history = Task.Run(() =>
+                {
+                    try { Deliver(request, noFallback, silent: true); }
+                    catch (Exception ex) { JsonOut.WriteWarn("通知中心写入失败: " + ex.GetType().Name); }
+                });
+                Application.Run();
+                history.Wait(TimeSpan.FromSeconds(1));
+                return 0;
+            }
+        }
+        var sent = Deliver(request, noFallback, silent: false);
+        return JsonOut.WriteOk(sent.Id, request.Aumid, ElapsedMs(), sent.Via);
+    }
+
+    private static (uint Id, string Via) Deliver(NotificationRequest request, bool noFallback, bool silent)
+    {
         // 未打包应用的 AUMID 注册（HKCU，普通用户权限）。两条路径都依赖它。
         AumidRegistrar.Register(request.Aumid, request.AppName, request.IconPath);
 
@@ -86,7 +110,7 @@ internal static class Program
 
         try
         {
-            notificationId = AppSdkNotifier.Show(request);
+            notificationId = AppSdkNotifier.Show(request, silent);
             via = "winappsdk";
         }
         catch (SinkException ex)
@@ -101,7 +125,7 @@ internal static class Program
 
             try
             {
-                notificationId = LegacyToaster.Show(request);
+                notificationId = LegacyToaster.Show(request, silent);
                 via = "legacy";
                 JsonOut.WriteWarn("本次通知实际由旧版 ToastNotificationManager 发送");
             }
@@ -114,7 +138,7 @@ internal static class Program
             }
         }
 
-        return JsonOut.WriteOk(notificationId, request.Aumid, ElapsedMs(), via);
+        return (notificationId, via);
     }
 
     private static async Task<int> SelfTestAsync(NotificationRequest? context)

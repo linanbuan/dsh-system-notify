@@ -5,6 +5,8 @@ DSH 宿主插件在「会话要求授权 / 电脑操控请求 / 会话终止 / �
 `native/bin/<Configuration>/DshNotificationSink.exe`，它用 **Windows App SDK 的
 `AppNotificationManager`**（NuGet 包 `Microsoft.WindowsAppSDK`）真实弹出通知。
 
+插件 1.2.0 默认传入 `topmost: true` 和 `slot: 0..2`。直接调用时省略这两个字段继续使用系统横幅。助手依赖 .NET 10 Desktop Runtime x64。卡片使用 [SetWindowPos](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setwindowpos) 和 [WS_EX_NOACTIVATE](https://learn.microsoft.com/windows/win32/winmsg/extended-window-styles) 保持置顶并保留输入焦点。显示成功后立即输出 `via: "topmost"`，进程在卡片关闭后退出。调用方读到确认行即可取消启动超时，等进程结束再复用位置。通知中心使用 [SuppressDisplay](https://learn.microsoft.com/windows/windows-app-sdk/api/winrt/microsoft.windows.appnotifications.appnotification.suppressdisplay) 静默留档，卡片确认不表示留档成功。
+
 - 代码：`native/`（`NativeNotificationSink.csproj` + `*.cs`）
 - 证据：`native/evidence/`
 - 旧版 UWP `ToastNotificationManager` 只作为 **Windows App SDK 路径失败时的降级方案**，见第 8 节。
@@ -147,7 +149,7 @@ const result = JSON.parse(r.stdout.trim());   // stdout 只有一行 JSON
 | `HISTORY_FAILED` | 10 | `--history` / `--history-legacy` 查询失败 |
 | `INTERNAL_ERROR` | 11 | 未预期异常（message 带异常类型与 HRESULT） |
 
-> 调用方建议：`ok:true` 只代表「Windows 通知平台接收了这条通知」，**不代表用户一定看见了横幅**。
+> 系统横幅模式下，`ok:true` 只代表「Windows 通知平台接收了这条通知」，**不代表用户一定看见了横幅**。
 > 勿扰模式、全屏应用、系统通知设置都会抑制横幅，但通知仍会进入通知中心（用 `--history` 验证）。
 
 ---

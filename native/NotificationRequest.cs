@@ -22,6 +22,8 @@ internal enum ToastUrgency
 /// <summary>协议 DTO：字段名与 docs/native-sink.md 中的请求对象一致（大小写不敏感）。</summary>
 internal sealed class NotificationRequestDto
 {
+    public bool Topmost { get; set; }
+    public int Slot { get; set; }
     public string? Id { get; set; }
 
     public string? AppName { get; set; }
@@ -83,6 +85,8 @@ internal sealed class NotificationRequest
         NumberHandling = JsonNumberHandling.AllowReadingFromString,
     };
 
+    public bool Topmost { get; private init; }
+    public int Slot { get; private init; }
     public string? Id { get; private init; }
 
     public string AppName { get; private init; } = DefaultAppName;
@@ -190,6 +194,8 @@ internal sealed class NotificationRequest
 
         return new NotificationRequest
         {
+            Topmost = dto.Topmost,
+            Slot = Math.Clamp(dto.Slot, 0, 2),
             Id = Clean(dto.Id),
             AppName = appName,
             Aumid = aumid,

@@ -100,7 +100,7 @@ export function apply(ctx, rawConfig) {
   const sink = createSink({ rootDir: ROOT, config, logger })
 
   /**
-   * 等待中的授权请求：key = 会话 id + 请求 id，value = { timer, signal }。
+   * 等待中的授权请求：key = 会话 id + 请求 id，value = { timer, controller, sessionId }。
    *
    * 授权事件一到就弹是错的：approval/asked 之后 approval/decided 往往几十毫秒就到
    * （用户本来就在界面前点了一下、或会话策略是 never 直接自动拒绝）。真正值得打扰的是
@@ -109,12 +109,17 @@ export function apply(ctx, rawConfig) {
    */
   const pendingApprovals = new Map()
 
-  /** 串行发送队列：通知按事件顺序到达，永不并发刷屏。 */
+  const lifetime = new AbortController()
+
+  /** 串行提交，收到窗口已显示的确认即可发送下一条。 */
   const queue = []
   let draining = false
   let dropped = 0
   let closed = false
-  const counters = { signals: 0, enqueued: 0, sent: 0, failed: 0, dropped: 0, skipped: {} }
+  const counters = {
+    signals: 0, enqueued: 0, sent: 0, topmost: 0, submitted: 0,
+    logged: 0, muted: 0, failed: 0, dropped: 0, cancelled: 0, skipped: {},
+  }
   let lastSent = null
 
   /**
@@ -122,16 +127,24 @@ export function apply(ctx, rawConfig) {
    *
    * @param {object} notification
    * @param {string} ruleId
+   * @param {AbortSignal} abort
    */
-  function enqueue(notification, ruleId) {
+  function enqueue(notification, ruleId, abort) {
     if (closed) return
     if (queue.length >= config.limits.queueLimit) {
-      queue.shift()
+      const firstNormal = queue.findIndex(queued => queued.notification.urgency !== 'high')
+      const discardIncoming = firstNormal === -1 && notification.urgency !== 'high'
+      if (!discardIncoming) queue.splice(firstNormal === -1 ? 0 : firstNormal, 1)
       dropped += 1
       counters.dropped = dropped
-      logger.warn?.('系统弹窗：发送队列已满（' + String(config.limits.queueLimit) + ' 条），丢弃最旧的一条')
+      logger.warn?.('系统弹窗：发送队列已满（' + String(config.limits.queueLimit) + ' 条），优先保留紧急提醒')
+      if (discardIncoming) return
     }
-    queue.push({ notification, ruleId })
+    const item = { notification, ruleId, abort }
+    const before = notification.urgency === 'high'
+      ? queue.findIndex(queued => queued.notification.urgency !== 'high') : -1
+    if (before === -1) queue.push(item)
+    else queue.splice(before, 0, item)
     counters.enqueued += 1
     if (!draining) {
       draining = true
@@ -146,10 +159,25 @@ export function apply(ctx, rawConfig) {
     try {
       while (queue.length > 0) {
         const item = queue.shift()
-        const result = await sink.send(item.notification)
-        if (result.ok === true) counters.sent += 1
-        else counters.failed += 1
-        lastSent = { at: Date.now(), ruleId: item.ruleId, title: item.notification.title, ok: result.ok === true, code: result.code }
+        if (item.abort.aborted) {
+          counters.cancelled += 1
+          continue
+        }
+        const result = await sink.send(item.notification, item.abort)
+        if (result.code === 'CANCELLED') {
+          counters.cancelled += 1
+          continue
+        }
+        if (result.code === 'LOGGED' || result.fallbackCode === 'LOGGED') counters.logged += 1
+        if (result.code === 'SKIPPED') counters.muted += 1
+        if (!result.ok) counters.failed += 1
+        else if (result.code === 'OK') {
+          counters.sent += 1
+          if (result.via === 'topmost') counters.topmost += 1
+          else counters.submitted += 1
+        }
+        lastSent = { at: Date.now(), ruleId: item.ruleId, ok: result.ok === true,
+          code: result.code, via: result.via, fallbackCode: result.fallbackCode }
       }
     } catch (error) {
       logger.warn?.('系统弹窗：发送循环异常：' + String(error?.message ?? error))
@@ -168,13 +196,14 @@ export function apply(ctx, rawConfig) {
    * 判定一份信号并按结论发送/记账。
    *
    * @param {object | null} signal
+   * @param {AbortSignal} [abort]
    */
-  function dispatch(signal) {
+  function dispatch(signal, abort = lifetime.signal) {
     if (signal === null || signal === undefined) return
     counters.signals += 1
     const decision = engine.decide(signal)
     if (decision.action === 'notify') {
-      enqueue(decision.notification, decision.rule.id)
+      enqueue(decision.notification, decision.rule.id, abort)
       return
     }
     counters.skipped[decision.reason] = (counters.skipped[decision.reason] ?? 0) + 1
@@ -187,32 +216,39 @@ export function apply(ctx, rawConfig) {
    */
   function scheduleApproval(signal) {
     const grace = config.scope.approvalGraceMs
-    if (!(grace > 0)) {
-      dispatch(signal)
-      return
-    }
-    const key = signal.sessionId + ':' + signal.fields.requestId
+    const key = JSON.stringify([signal.sessionId, signal.fields.requestId || signal.fields.callId])
     if (pendingApprovals.has(key)) return
-    const timer = setTimeout(() => {
-      pendingApprovals.delete(key)
-      dispatch(signal)
-    }, grace)
-    timer.unref?.()
-    pendingApprovals.set(key, { timer, signal })
+    const controller = new AbortController()
+    const pending = { controller, sessionId: signal.sessionId, timer: null }
+    pendingApprovals.set(key, pending)
+    const submit = () => {
+      pending.timer = null
+      dispatch(signal, controller.signal)
+    }
+    if (grace <= 0) return submit()
+    pending.timer = setTimeout(() => contain(logger, 'approval', submit), grace)
+    pending.timer.unref?.()
   }
 
-  /**
-   * 授权已被决定：撤掉还没发出去的那条通知。
-   *
-   * @param {string} sessionId
-   * @param {string} requestId
-   */
+  // 处理完授权或结束整轮时，撤销宽限期和等待空位的提醒，并关闭还在显示的授权卡片。
   function settleApproval(sessionId, requestId) {
-    const key = String(sessionId) + ':' + String(requestId)
-    const pending = pendingApprovals.get(key)
-    if (pending === undefined) return
-    clearTimeout(pending.timer)
-    pendingApprovals.delete(key)
+    const cancel = (key, pending) => {
+      if (pending.timer !== null) {
+        clearTimeout(pending.timer)
+        counters.cancelled += 1
+      }
+      pending.controller.abort()
+      pendingApprovals.delete(key)
+    }
+    if (requestId !== undefined) {
+      const key = JSON.stringify([sessionId, requestId])
+      const pending = pendingApprovals.get(key)
+      if (pending) cancel(key, pending)
+      return
+    }
+    for (const [key, pending] of pendingApprovals) {
+      if (pending.sessionId === sessionId) cancel(key, pending)
+    }
   }
 
   /**
@@ -234,9 +270,10 @@ export function apply(ctx, rawConfig) {
       return
     }
     if (type === 'approval/decided') {
-      settleApproval(session?.id, event?.data?.id)
+      settleApproval(session?.id, event?.data?.id || event?.data?.callId || '')
       return
     }
+    if (type === 'turn/end') settleApproval(session?.id)
     const signal = book.observe(session, event)
     if (signal === null) return
     if (signal.kind === 'approval') {
@@ -249,7 +286,10 @@ export function apply(ctx, rawConfig) {
   // 在宿主层订阅所有会话。子会话的静默规则仍由信号层统一判定。
   const listeners = {
     'session/event': onSessionEvent,
-    'session/disposed': session => dispatch(book.observeDisposed(session)),
+    'session/disposed': session => {
+      settleApproval(session?.id)
+      dispatch(book.observeDisposed(session))
+    },
     'agent/error': payload => dispatch(book.observeAgentError(payload)),
   }
   for (const [event, handle] of Object.entries(listeners)) {
@@ -258,11 +298,15 @@ export function apply(ctx, rawConfig) {
     }, { global: true })
   }
 
-  // 卸载/重启时收尾：先把已排队的发完，再关掉入口。发不完就记一笔，不阻塞卸载。
+  // 卸载时撤销待发通知、定时器与可见卡片。
   ctx.effect(
     () => () => {
       closed = true
-      for (const pending of pendingApprovals.values()) clearTimeout(pending.timer)
+      lifetime.abort()
+      for (const pending of pendingApprovals.values()) {
+        clearTimeout(pending.timer)
+        pending.controller.abort()
+      }
       pendingApprovals.clear()
       if (queue.length > 0) {
         logger.warn?.('系统弹窗：卸载时还有 ' + String(queue.length) + ' 条通知未发出，已放弃')
@@ -312,6 +356,8 @@ export function apply(ctx, rawConfig) {
       counters: { ...counters, skipped: { ...counters.skipped } },
       engine: engine.stats(),
       sessions: book.sessions.size,
+      pendingApprovals: pendingApprovals.size,
+      queued: queue.length,
       lastSent,
       warnings,
     }
@@ -342,12 +388,12 @@ export function apply(ctx, rawConfig) {
           const notification = {
             id: randomUUID(),
             title: typeof fields.title === 'string' && fields.title !== '' ? fields.title : '系统弹窗测试',
-            body: typeof fields.body === 'string' && fields.body !== '' ? fields.body : '如果你看到这条通知，说明 Windows App SDK 发送端是通的。',
+            body: typeof fields.body === 'string' && fields.body !== '' ? fields.body : '这是一条 DSH 提醒，点击置顶卡片即可关闭。',
             tag: rule.tag,
             urgency: rule.urgency,
             scenario: rule.scenario,
           }
-          const result = await sink.send(notification)
+          const result = await sink.send(notification, lifetime.signal)
           return json({ ok: result.ok === true, rule: rule.id, notification, result })
         },
       },
