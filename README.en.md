@@ -1,11 +1,11 @@
 # System notification · dsh-system-notify
 
-**1.2.0 · DeepSeek Harness 0.4.0-alpha.1**
+**1.2.1 · DeepSeek Harness 0.4.0-rc.1**
 
 Cordis delivers events from all session scopes. The notification rules still filter child sessions and duplicates. Unloading releases the listeners.
 
 
-DSH events trigger non-activating topmost cards on Windows. Up to three cards stack on the foreground monitor for 8 seconds, or 14 seconds for high priority. Click to dismiss. No permission is granted. The helper tries to write a silent copy to Notification Center.
+DSH events trigger non-activating topmost cards on Windows. Up to three cards stack on the foreground monitor for 8 seconds, or 14 seconds for high priority. Click to dismiss. Cards use black text on white with up to two lines of body text. An exclamation mark identifies urgent alerts. No permission is granted. The helper tries to write a silent copy to Notification Center.
 
 It is not a tool. It is not in function calling. It does not touch the system prompt. The model can stay completely silent — the notifications still fire.
 

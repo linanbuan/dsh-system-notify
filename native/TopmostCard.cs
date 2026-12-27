@@ -1,3 +1,4 @@
+using System.Drawing.Drawing2D;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
@@ -28,7 +29,12 @@ internal sealed class TopmostCard : Form
     private readonly long expires;
     private readonly Screen monitor;
     private readonly bool urgent;
-    private readonly Color accent;
+    private const TextFormatFlags TextFlags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+    private const TextFormatFlags BodyFlags = TextFlags | TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl;
+    private const TextFormatFlags Single = TextFlags | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
+    private bool hoverClose;
+    private int measuredWidth, measuredDpi, measuredHeight;
+    private Rectangle CloseBounds => new(Width - Px(36), Px(9), Px(26), Px(26));
 
     private TopmostCard(NotificationRequest request)
     {
@@ -36,7 +42,6 @@ internal sealed class TopmostCard : Form
         monitor = Screen.FromHandle(GetForegroundWindow());
         urgent = request.Urgency == ToastUrgency.High;
         expires = Environment.TickCount64 + (urgent ? 14000 : 8000);
-        accent = urgent ? Color.FromArgb(255, 195, 98) : Color.FromArgb(110, 222, 197);
         Text = "DSH · " + request.AppName;
         AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.None;
@@ -44,7 +49,11 @@ internal sealed class TopmostCard : Form
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
         Location = monitor.WorkingArea.Location;
-        BackColor = Color.FromArgb(27, 32, 44);
+        BackColor = Color.White;
+        ForeColor = Color.Black;
+        ResizeRedraw = true;
+        MouseMove += (_, e) => SetCloseHover(CloseBounds.Contains(e.Location));
+        MouseLeave += (_, _) => SetCloseHover(false);
         DoubleBuffered = true;
         Cursor = Cursors.Hand;
         MouseClick += (_, _) => Close();
@@ -80,13 +89,40 @@ internal sealed class TopmostCard : Form
 
     private int Px(int value) => (int)Math.Round(value * DeviceDpi / 96.0);
 
+    private void SetCloseHover(bool value)
+    {
+        if (hoverClose == value) return;
+        hoverClose = value;
+        Invalidate(CloseBounds);
+    }
+
+    private Font CardFont(float size, FontStyle style = FontStyle.Regular) =>
+        new("Microsoft YaHei UI", size * DeviceDpi / 96f, style, GraphicsUnit.Pixel);
+
+    private int BodyWidth(int width) => Math.Max(1, width - Px(54) - Px(16));
+
+    private int CardHeight(int width)
+    {
+        if (measuredWidth == width && measuredDpi == DeviceDpi) return measuredHeight;
+        measuredDpi = DeviceDpi;
+        measuredWidth = width;
+        if (string.IsNullOrWhiteSpace(request.Body)) return measuredHeight = Px(56);
+        using var font = CardFont(13);
+        using var g = CreateGraphics();
+        var size = TextRenderer.MeasureText(g, request.Body, font, Size.Empty, Single);
+        int lines = size.Width > BodyWidth(width) || request.Body.Contains('\n') ? 2 : 1;
+        return measuredHeight = Px(39) + lines * Math.Max(Px(20), size.Height) + Px(14);
+    }
+
     private bool PositionCard(bool show = true)
     {
         var area = monitor.WorkingArea;
         int margin = Px(14), gap = Px(9);
-        int width = Math.Min(Px(366), area.Width - 2 * margin);
-        int height = Math.Min(Px(134), (area.Height - 2 * (gap + margin)) / 3);
-        int y = area.Bottom - margin - height - request.Slot * (height + gap);
+        int width = Math.Min(Px(350), area.Width - 2 * margin);
+        // Separate processes own the slots. Equal pitch keeps mixed card heights from colliding.
+        int pitch = Math.Min(Px(98), (area.Height - 2 * (gap + margin)) / 3);
+        int height = Math.Min(CardHeight(width), pitch);
+        int y = area.Bottom - margin - height - request.Slot * (pitch + gap);
         return SetWindowPos(Handle, HWND_TOPMOST, area.Right - margin - width, y,
             width, height, SWP_NOACTIVATE | (show ? SWP_SHOWWINDOW : 0));
     }
@@ -105,6 +141,8 @@ internal sealed class TopmostCard : Form
             {
                 int rounded = 2;
                 DwmSetWindowAttribute(card.Handle, 33, ref rounded, sizeof(int));
+                int border = ColorTranslator.ToWin32(Color.FromArgb(223, 224, 227));
+                DwmSetWindowAttribute(card.Handle, 34, ref border, sizeof(int));
             }
             card.PositionCard(show: false);
             card.Show();
@@ -121,24 +159,67 @@ internal sealed class TopmostCard : Form
         }
     }
 
+    private void DrawSymbol(Graphics g)
+    {
+        var state = g.Save();
+        g.ScaleTransform(DeviceDpi / 96f, DeviceDpi / 96f);
+        g.TranslateTransform(30, string.IsNullOrWhiteSpace(request.Body) ? 28 : 30);
+        using var surface = new SolidBrush(Color.FromArgb(242, 243, 245));
+        g.FillEllipse(urgent ? Brushes.Black : surface, -16, -16, 32, 32);
+        using var pen = new Pen(urgent ? Color.White : Color.Black, 1.65f)
+        {
+            StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round
+        };
+        if (urgent)
+        {
+            g.DrawLine(pen, 0, -6, 0, 1);
+            g.FillEllipse(Brushes.White, -1.2f, 4, 2.4f, 2.4f);
+        }
+        else
+        {
+            using var bell = new GraphicsPath();
+            bell.AddBezier(-7, 4, -7, 2, -5.4f, 2, -5.4f, -1.8f);
+            bell.AddBezier(-5.4f, -1.8f, -5.4f, -9.1f, 5.4f, -9.1f, 5.4f, -1.8f);
+            bell.AddBezier(5.4f, -1.8f, 5.4f, 2, 7, 2, 7, 4);
+            bell.CloseFigure();
+            g.DrawPath(pen, bell);
+            g.DrawArc(pen, -2, 3.2f, 4, 4, 40, 100);
+        }
+        g.Restore(state);
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
         var g = e.Graphics;
-        int left = Px(19);
-        using var mark = new SolidBrush(accent);
-        g.FillRectangle(mark, 0, 0, Px(4), Height);
-        using var small = new Font("Microsoft YaHei UI", Px(12), FontStyle.Regular, GraphicsUnit.Pixel);
-        using var title = new Font("Microsoft YaHei UI", Px(17), FontStyle.Bold, GraphicsUnit.Pixel);
-        using var body = new Font("Microsoft YaHei UI", Px(14), FontStyle.Regular, GraphicsUnit.Pixel);
-        const TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
-        var single = flags | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
-        TextRenderer.DrawText(g, request.AppName, small, new Rectangle(left, Px(10), Width - Px(62), Px(20)), accent, single);
-        TextRenderer.DrawText(g, "×", title, new Rectangle(Width - Px(35), Px(6), Px(26), Px(26)),
-            Color.Silver, single | TextFormatFlags.HorizontalCenter);
-        TextRenderer.DrawText(g, request.Title, title, new Rectangle(left, Px(34), Width - 2 * left, Px(26)), Color.White, single);
-        TextRenderer.DrawText(g, request.Body, body, new Rectangle(left, Px(65), Width - 2 * left, Height - Px(72)),
-            Color.FromArgb(213, 222, 235), flags | TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        DrawSymbol(g);
+        var close = CloseBounds;
+        if (hoverClose) g.FillEllipse(Brushes.WhiteSmoke, close);
+        using var pen = new Pen(hoverClose ? ForeColor : Color.DimGray, 1.35f * DeviceDpi / 96)
+            { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        var cross = Rectangle.Inflate(close, -Px(9), -Px(9));
+        g.DrawLine(pen, cross.Left, cross.Top, cross.Right, cross.Bottom);
+        g.DrawLine(pen, cross.Left, cross.Bottom, cross.Right, cross.Top);
+
+        int left = Px(54), y = string.IsNullOrWhiteSpace(request.Body) ? Px(16) : Px(11), max = Math.Max(1, close.Left - left - Px(4));
+        using var title = CardFont(15, FontStyle.Bold);
+        using var app = new Font("Segoe UI", 12f * DeviceDpi / 96f, FontStyle.Regular, GraphicsUnit.Pixel);
+        int titleWidth = Math.Min(max, TextRenderer.MeasureText(g, request.Title, title, Size.Empty, Single).Width + Px(2));
+        var header = new Rectangle(left, y, titleWidth, Px(24));
+        TextRenderer.DrawText(g, request.Title, title, header, ForeColor, Single | TextFormatFlags.EndEllipsis);
+        int appWidth = TextRenderer.MeasureText(g, request.AppName, app, Size.Empty, Single).Width + Px(2);
+        if (titleWidth + Px(18) + appWidth <= max)
+        {
+            int divider = header.Right + Px(8);
+            g.DrawLine(Pens.Gainsboro, divider, y + Px(7), divider, y + Px(18));
+            var label = new Rectangle(divider + Px(9), y + Px(1), appWidth, header.Height);
+            TextRenderer.DrawText(g, request.AppName, app, label, Color.FromArgb(88, 90, 94), Single);
+        }
+        if (string.IsNullOrWhiteSpace(request.Body)) return;
+        using var body = CardFont(13);
+        var bounds = new Rectangle(left, Px(39), BodyWidth(Width), Math.Max(1, Height - Px(39) - Px(13)));
+        TextRenderer.DrawText(g, request.Body, body, bounds, ForeColor, BodyFlags | TextFormatFlags.EndEllipsis);
     }
 
     protected override void Dispose(bool disposing)
